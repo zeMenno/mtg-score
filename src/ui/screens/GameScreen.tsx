@@ -1,22 +1,36 @@
+import { useEffect } from 'react';
 import { useT } from '../../i18n';
-import { AppShell } from '../components/AppShell';
-import { WakeLockStatus } from '../components/WakeLockStatus';
-import { cardClass } from '../components/styles';
-import { useWakeLock } from '../platform/useWakeLock';
+import { useGame } from '../../store/game';
+import { Board } from '../board/Board';
+import { navigate } from '../router';
 
-/** Placeholder game screen (the board arrives in P1). Keeps the screen on while open. */
+/**
+ * The current game on one shared screen. Without a game (fresh device, or it was deleted) it
+ * sends you to the new-game setup.
+ */
 export function GameScreen() {
   const t = useT();
-  const wakeLock = useWakeLock(true);
-  return (
-    <AppShell title={t('game.title')}>
-      <section
-        className={`${cardClass} flex flex-col items-center gap-3 text-center`}
-        data-testid="game-screen"
+  const status = useGame((s) => s.status);
+  const load = useGame((s) => s.load);
+
+  useEffect(() => {
+    if (status === 'idle') void load();
+    if (status === 'none') navigate('/new', { replace: true });
+  }, [status, load]);
+
+  if (status !== 'ready') {
+    return (
+      <div
+        className="flex min-h-dvh items-center justify-center text-ink-muted"
+        data-testid="game-loading"
+        role="status"
       >
-        <p className="text-ink-muted">{t('game.comingSoon')}</p>
-        <WakeLockStatus state={wakeLock} />
-      </section>
-    </AppShell>
-  );
+        <h1 id="main-heading" tabIndex={-1} className="sr-only">
+          {t('game.title')}
+        </h1>
+        {t('board.loading')}
+      </div>
+    );
+  }
+  return <Board />;
 }

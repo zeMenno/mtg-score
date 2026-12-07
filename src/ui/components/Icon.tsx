@@ -1,6 +1,22 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'settings' | 'expand' | 'collapse' | 'back' | 'download' | 'share' | 'close';
+type IconName =
+  | 'settings'
+  | 'expand'
+  | 'collapse'
+  | 'back'
+  | 'download'
+  | 'share'
+  | 'close'
+  | 'undo'
+  | 'history'
+  | 'menu'
+  | 'users'
+  | 'edit'
+  | 'trash'
+  | 'plus'
+  | 'minus'
+  | 'move';
 
 const PATHS: Record<IconName, string> = {
   settings:
@@ -11,6 +27,16 @@ const PATHS: Record<IconName, string> = {
   download: 'M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14',
   share: 'M12 15V4m0 0L8 8m4-4 4 4M6 12v7h12v-7',
   close: 'M6 6l12 12M18 6 6 18',
+  undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 3',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  users:
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
+  trash: 'M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  move: 'M12 2v20M2 12h20M12 2l-3 3m3-3 3 3m-3 17-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m17-3-3-3m3 3-3 3',
 };
 
 export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGElement>) {

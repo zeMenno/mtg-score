@@ -7,8 +7,12 @@ import { buttonClass } from './styles';
 /** How long the "ready to work offline" note stays up. */
 export const OFFLINE_READY_MS = 4000;
 
-/** Service-worker status: "ready offline" note and the "new version → Update" prompt. */
-export function PwaToast() {
+/**
+ * Service-worker status: "ready offline" note and the "new version → Update" prompt.
+ * `quiet` (on the game board) hides the offline note so it never covers a seat; the update
+ * prompt still shows.
+ */
+export function PwaToast({ quiet = false }: { quiet?: boolean }) {
   const t = useT();
   const { offlineReady, needRefresh } = usePwaStore();
 
@@ -18,7 +22,7 @@ export function PwaToast() {
     return () => window.clearTimeout(timer);
   }, [offlineReady, needRefresh]);
 
-  if (!offlineReady && !needRefresh) return null;
+  if (!needRefresh && (!offlineReady || quiet)) return null;
   return (
     <div
       role="status"

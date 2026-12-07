@@ -6,7 +6,7 @@
  * text-accent-ink, text-danger/warning/success, bg-seat-1 … bg-seat-8, text-life, text-display,
  * text-title, text-seat, min-h-tap, min-w-tap, rounded-seat.
  */
-@theme {
+@theme static {
   /* Surfaces (dark theme = default) */
   --color-canvas: #0b0d12;
   --color-surface: #161a22;

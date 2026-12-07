@@ -11,6 +11,8 @@ export function documentTitle(route: Route, t: TFunction): string {
   switch (route.name) {
     case 'home':
       return app;
+    case 'new':
+      return `${t('setup.title')} · ${app}`;
     case 'game':
       return `${t('game.title')} · ${app}`;
     case 'settings':

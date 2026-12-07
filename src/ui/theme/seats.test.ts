@@ -20,7 +20,8 @@ function cssVars(selector: string): Record<string, string> {
   );
 }
 
-const theme = cssVars('@theme');
+// `static`: Tailwind emits every token, even ones only used from JS (seat colours).
+const theme = cssVars('@theme static');
 const oled = { ...theme, ...cssVars(":root[data-theme='oled']") };
 
 describe('seat colours', () => {

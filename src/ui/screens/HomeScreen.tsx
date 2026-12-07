@@ -1,5 +1,7 @@
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useState, type SyntheticEvent } from 'react';
 import { useT } from '../../i18n';
+import { useGame } from '../../store/game';
+import { seatName } from '../board/seatText';
 import { AppShell } from '../components/AppShell';
 import { InstallPrompt } from '../components/InstallPrompt';
 import { buttonClass, cardClass, inputClass } from '../components/styles';
@@ -12,6 +14,14 @@ export function HomeScreen() {
   const hintId = useId();
   const [room, setRoom] = useState('');
   const valid = isRoomNumber(room);
+  const status = useGame((s) => s.status);
+  const load = useGame((s) => s.load);
+  const game = useGame((s) => s.game);
+  const resumable = status === 'ready' && game.phase === 'playing';
+
+  useEffect(() => {
+    if (status === 'idle') void load();
+  }, [status, load]);
 
   const join = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -23,8 +33,33 @@ export function HomeScreen() {
       <div data-testid="home-screen" className="flex flex-col gap-5">
         <p className="text-center text-seat text-ink-muted">{t('app.tagline')}</p>
 
+        {resumable && (
+          <section
+            className={`${cardClass} flex flex-col gap-3 border-accent/60`}
+            aria-labelledby={`${inputId}-resume`}
+            data-testid="home-resume"
+          >
+            <h2 id={`${inputId}-resume`} className="text-seat font-semibold">
+              {t('home.resumeTitle')}
+            </h2>
+            <p className="text-ink-muted" data-testid="home-resume-summary">
+              {t('home.resumePlayers', { count: game.seats.length, life: game.startingLife })}
+            </p>
+            <p className="truncate text-sm" data-testid="home-resume-names">
+              {game.seats.map((seat) => seatName(seat, t)).join(' · ')}
+            </p>
+            <Link to="/game" className={buttonClass.primary} data-testid="home-resume-continue">
+              {t('home.resume')}
+            </Link>
+          </section>
+        )}
+
         <section className={`${cardClass} flex flex-col gap-3`}>
-          <Link to="/game" className={buttonClass.primary} data-testid="home-new-game">
+          <Link
+            to="/new"
+            className={resumable ? buttonClass.secondary : buttonClass.primary}
+            data-testid="home-new-game"
+          >
             {t('home.newGame')}
           </Link>
           <p className="text-center text-sm text-ink-muted">{t('home.newGameHint')}</p>

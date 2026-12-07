@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setupFor } from '../core/game/testkit';
+import { getDb } from '../data/db';
+import { useGame } from '../store/game';
 import { loadSettings, useSettings } from '../store/settings';
 import { App } from './App';
 
@@ -9,7 +12,9 @@ function renderAt(path: string) {
   return render(<App />);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await Promise.all(getDb().tables.map((table) => table.clear()));
+  useGame.setState({ status: 'idle' });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   useSettings.setState(loadSettings());
@@ -26,7 +31,8 @@ describe('App routing', () => {
   });
 
   it.each([
-    ['/game', 'game-screen', 'Game · MTG Score'],
+    ['/new', 'setup-screen', 'New game · MTG Score'],
+    ['/game', 'game-loading', 'Game · MTG Score'],
     ['/settings', 'settings-screen', 'Settings · MTG Score'],
     ['/r/123456', 'room-screen', 'Room 123456 · MTG Score'],
     ['/r/12345', 'not-found-screen', 'Page not found · MTG Score'],
@@ -58,7 +64,14 @@ describe('App routing', () => {
     await userEvent.click(screen.getByTestId('nav-home'));
     expect(screen.getByTestId('home-screen')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('home-new-game'));
-    expect(screen.getByTestId('game-screen')).toBeInTheDocument();
+    expect(screen.getByTestId('setup-screen')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/new');
+  });
+
+  it('sends /game to the setup when there is no game', async () => {
+    renderAt('/game');
+    expect(await screen.findByTestId('setup-screen')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/new');
   });
 
   it('does not steal focus on first load', () => {
@@ -72,8 +85,10 @@ describe('App routing', () => {
     expect(screen.getByTestId('home-screen')).toBeInTheDocument();
   });
 
-  it('shows the wake lock state on the game screen', () => {
+  it('shows the wake lock state in the game menu', async () => {
+    await useGame.getState().startGame(setupFor(2));
     renderAt('/game');
+    await userEvent.click(await screen.findByTestId('game-menu'));
     expect(screen.getByTestId('wakelock-status')).toHaveAttribute('data-state', 'unsupported');
   });
 });

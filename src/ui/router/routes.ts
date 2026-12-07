@@ -10,6 +10,7 @@ export const ROOM_NUMBER_PATTERN = /^\d{6}$/;
 
 export type Route =
   | { name: 'home' }
+  | { name: 'new' }
   | { name: 'game' }
   | { name: 'settings' }
   | { name: 'room'; room: string; display: boolean }
@@ -48,6 +49,7 @@ export function matchRoute(pathname: string, search: string, base: string): Rout
   const params = new URLSearchParams(search);
 
   if (path === '/' || path === '/index.html') return { name: 'home' };
+  if (path === '/new') return { name: 'new' };
   if (path === '/game') return { name: 'game' };
   if (path === '/settings') return { name: 'settings' };
 
@@ -63,6 +65,8 @@ export function pathFor(route: Exclude<Route, { name: 'notFound' }>): string {
   switch (route.name) {
     case 'home':
       return '/';
+    case 'new':
+      return '/new';
     case 'game':
       return '/game';
     case 'settings':
