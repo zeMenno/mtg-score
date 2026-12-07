@@ -65,7 +65,11 @@ describe('snapshots', () => {
     const good = takeSnapshot(state);
     expect(isUsableSnapshot(good)).toBe(true);
     expect(isUsableSnapshot({ ...good, version: 99 })).toBe(false);
-    expect(isUsableSnapshot({ ...good, state: { ...state, version: 2 as never } })).toBe(false);
+    expect(isUsableSnapshot({ ...good, state: { ...state, version: 99 as never } })).toBe(false);
+    // A P1 snapshot (state version 1) is ignored and the log replayed instead.
+    expect(
+      isUsableSnapshot({ ...good, version: 1, state: { ...state, version: 1 as never } }),
+    ).toBe(false);
     expect(isUsableSnapshot({ ...good, seq: good.seq + 1 })).toBe(false);
   });
 

@@ -4,12 +4,19 @@ import {
   DEFAULT_STARTING_LIFE,
   STARTING_LIFE_PRESETS,
   assignColor,
+  commandersFromForm,
   defaultColors,
   parseStartingLife,
   type GameSetup,
   type StartingLifeError,
 } from '../../core/game/setup';
-import { MAX_NAME_LENGTH, MAX_SEATS, MIN_SEATS, type SeatColorId } from '../../core/game/types';
+import {
+  MAX_COMMANDER_NAME_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_SEATS,
+  MIN_SEATS,
+  type SeatColorId,
+} from '../../core/game/types';
 import type { RosterRow } from '../../data/db';
 import { useT, type MessageKey } from '../../i18n';
 import { useGame } from '../../store/game';
@@ -24,7 +31,14 @@ import { seatColorVar } from '../theme/seats';
 import { ColorPicker } from '../setup/ColorPicker';
 import { RosterDialog } from '../setup/RosterDialog';
 
-type SeatDraft = { name: string; color: SeatColorId; rosterId: string | null };
+type SeatDraft = {
+  name: string;
+  color: SeatColorId;
+  rosterId: string | null;
+  /** Commander and partner/background names (Scryfall search arrives in P5). */
+  commanders: [string, string];
+  partner: boolean;
+};
 type LifeChoice = number | 'custom';
 
 const LIFE_ERRORS: Record<StartingLifeError, MessageKey> = {
@@ -52,7 +66,13 @@ export function SetupScreen() {
   const [lifeChoice, setLifeChoice] = useState<LifeChoice>(DEFAULT_STARTING_LIFE);
   const [customLife, setCustomLife] = useState('');
   const [seats, setSeats] = useState<SeatDraft[]>(() =>
-    defaultColors(MAX_SEATS).map((color) => ({ name: '', color, rosterId: null })),
+    defaultColors(MAX_SEATS).map((color) => ({
+      name: '',
+      color,
+      rosterId: null,
+      commanders: ['', ''],
+      partner: false,
+    })),
   );
   const [palette, setPalette] = useState<number | null>(null);
   const [roster, setRoster] = useState<{ pickFor: number | null } | null>(null);
@@ -95,6 +115,7 @@ export function SetupScreen() {
         name: s.name,
         color: s.color,
         ...(s.rosterId !== null && known.has(s.rosterId) ? { rosterId: s.rosterId } : {}),
+        commanders: commandersFromForm(s.commanders, s.partner),
       })),
     };
     await startGame(setup);
@@ -271,6 +292,59 @@ export function SetupScreen() {
                       <Icon name="users" />
                     </button>
                   </div>
+                  <div className="flex items-center gap-2 pl-[3.25rem]">
+                    <input
+                      className={inputClass}
+                      value={seat.commanders[0]}
+                      maxLength={MAX_COMMANDER_NAME_LENGTH}
+                      placeholder={t('setup.commanderPlaceholder')}
+                      aria-label={t('setup.commander', { n })}
+                      autoComplete="off"
+                      onChange={(e) =>
+                        setSeat(i, { commanders: [e.target.value, seat.commanders[1]] })
+                      }
+                      data-testid={`setup-seat-${n}-commander`}
+                    />
+                    {!seat.partner && (
+                      <button
+                        type="button"
+                        className={`${buttonClass.ghost} shrink-0 px-3 text-sm`}
+                        aria-label={t('setup.partnerAddLabel', { n })}
+                        onClick={() => setSeat(i, { partner: true })}
+                        data-testid={`setup-seat-${n}-partner-add`}
+                      >
+                        <Icon name="plus" />
+                        <span className="hidden sm:inline">{t('setup.partnerAdd')}</span>
+                      </button>
+                    )}
+                  </div>
+                  {seat.partner && (
+                    <div className="flex items-center gap-2 pl-[3.25rem]">
+                      <input
+                        className={inputClass}
+                        value={seat.commanders[1]}
+                        maxLength={MAX_COMMANDER_NAME_LENGTH}
+                        placeholder={t('setup.partnerPlaceholder')}
+                        aria-label={t('setup.partner', { n })}
+                        autoComplete="off"
+                        onChange={(e) =>
+                          setSeat(i, { commanders: [seat.commanders[0], e.target.value] })
+                        }
+                        data-testid={`setup-seat-${n}-partner`}
+                      />
+                      <button
+                        type="button"
+                        className={buttonClass.icon}
+                        aria-label={t('setup.partnerRemove', { n })}
+                        onClick={() =>
+                          setSeat(i, { partner: false, commanders: [seat.commanders[0], ''] })
+                        }
+                        data-testid={`setup-seat-${n}-partner-remove`}
+                      >
+                        <Icon name="close" />
+                      </button>
+                    </div>
+                  )}
                   {palette === n && (
                     <ColorPicker
                       value={seat.color}

@@ -16,7 +16,18 @@ type IconName =
   | 'trash'
   | 'plus'
   | 'minus'
-  | 'move';
+  | 'move'
+  | 'crown'
+  | 'flag'
+  | 'shield'
+  | 'bolt'
+  | 'sun'
+  | 'moon'
+  | 'skull'
+  | 'swords'
+  | 'sliders'
+  | 'check'
+  | 'table';
 
 const PATHS: Record<IconName, string> = {
   settings:
@@ -37,6 +48,18 @@ const PATHS: Record<IconName, string> = {
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   move: 'M12 2v20M2 12h20M12 2l-3 3m3-3 3 3m-3 17-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m17-3-3-3m3 3-3 3',
+  crown: 'M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5Z',
+  flag: 'M5 21V4m0 0h11l-2 4 2 4H5',
+  shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7Z',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z',
+  skull: 'M12 3a8 8 0 0 0-5 14.2V21h10v-3.8A8 8 0 0 0 12 3ZM9 11h.01M15 11h.01M10 21v-3m4 3v-3',
+  swords:
+    'M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6m-3 3 4 4m-1 1-1 0M9.5 17.5 21 6V3h-3L6.5 14.5M11 19l-6-6m3 3-4 4',
+  sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6',
+  check: 'M5 12l5 5L20 7',
+  table: 'M3 10h18M5 10v9m14-9v9M4 6h16a1 1 0 0 1 1 1v3H3V7a1 1 0 0 1 1-1Z',
 };
 
 export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGElement>) {

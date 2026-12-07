@@ -2,13 +2,22 @@ import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { replay } from '../core/game/replay';
 import type { SeatSetup } from '../core/game/setup';
-import { setupFor } from '../core/game/testkit';
-import type { GameEvent } from '../core/game/types';
+import { commanderDamageDraft, counterDraft, eliminateDraft } from '../core/game/drafts';
+import { lifeDraft, setupFor } from '../core/game/testkit';
+import { TABLE_ACTOR, type GameEvent } from '../core/game/types';
+import type { Suggestion } from '../core/rules/knockout';
 import { presetLayout } from '../core/table/layout';
 import { MtgScoreDb, type EventRow } from '../data/db';
 import { loadGame } from '../data/games';
 import { addFriend } from '../data/roster';
-import { canUndo, createGameStore, displayedLife, pendingDelta, type GameStoreDeps } from './game';
+import {
+  canUndo,
+  createGameStore,
+  displayedLife,
+  openSuggestions,
+  pendingDelta,
+  type GameStoreDeps,
+} from './game';
 
 /** Manual timers: tests decide when the commit delay has passed. */
 function manualTimers() {
@@ -385,5 +394,106 @@ describe('persistence', () => {
     await again.getState().load();
     expect(again.getState().recovered).toBe(true);
     expect(again.getState().events).toHaveLength(store.getState().events.length - 1);
+  });
+});
+
+describe('commander rules (P2)', () => {
+  const T = TABLE_ACTOR;
+
+  it('apply commits pending life first, then the drafts all or nothing', async () => {
+    const store = await started(3);
+    store.getState().adjustLife(1, -2);
+    expect(store.getState().apply([commanderDamageDraft(1, 2, 0, 5, T)])).toBe(true);
+    expect(store.getState().pending).toEqual([]);
+    expect(
+      store
+        .getState()
+        .events.slice(-2)
+        .map((e) => e.type),
+    ).toEqual(['life/changed', 'cmdr/damage']);
+    expect(store.getState().game.seats[0]?.life).toBe(33);
+    const seq = store.getState().game.seq;
+    // A batch with one bad draft applies nothing.
+    expect(
+      store.getState().apply([counterDraft(1, 'poison', 1, T), counterDraft(1, 'poison', -5, T)]),
+    ).toBe(false);
+    expect(store.getState().game.seq).toBe(seq);
+    await store.getState().whenSaved();
+    const loaded = await loadGame(db, store.getState().gameId as string);
+    expect(loaded?.state).toEqual(store.getState().game);
+  });
+
+  it('confirm turns a suggestion into a knockout, then the game end', async () => {
+    const store = await started(2);
+    store.getState().apply([commanderDamageDraft(1, 2, 0, 21, T)]);
+    const [ko] = openSuggestions(store.getState());
+    expect(ko).toMatchObject({ kind: 'eliminate', seat: 1, cause: 'commander', by: 2 });
+    expect(store.getState().confirm(ko as Suggestion)).toBe(true);
+    expect(store.getState().game.seats[0]?.out).toMatchObject({ cause: 'commander', by: 2 });
+    const [end] = openSuggestions(store.getState());
+    expect(end).toMatchObject({ kind: 'end', winner: 2 });
+    expect(store.getState().confirm(end as Suggestion)).toBe(true);
+    expect(store.getState().game.result).toEqual({ reason: 'lastStanding', winner: 2 });
+  });
+
+  it('confirm refuses a suggestion that no longer holds', async () => {
+    const store = await started(2);
+    store.getState().apply([counterDraft(1, 'poison', 10, T)]);
+    const [ko] = openSuggestions(store.getState());
+    store.getState().apply([counterDraft(1, 'poison', -1, T)]);
+    expect(store.getState().confirm(ko as Suggestion)).toBe(false);
+    expect(store.getState().game.seats[0]?.out).toBeNull();
+  });
+
+  it('"Not yet" lasts until the condition changes, and survives a restart', async () => {
+    const store = await started(2);
+    store.getState().apply([lifeDraft(1, -40)]);
+    const [ko] = openSuggestions(store.getState());
+    store.getState().dismiss(ko as Suggestion);
+    expect(openSuggestions(store.getState())).toEqual([]);
+    await store.getState().whenSaved();
+    const again = makeStore();
+    await again.getState().load();
+    expect(again.getState().dismissed).toEqual({ 'ko:1': 'life=0' });
+    expect(openSuggestions(again.getState())).toEqual([]);
+    again.getState().apply([lifeDraft(1, -1)]);
+    expect(again.getState().dismissed).toEqual({});
+    expect(openSuggestions(again.getState())).toHaveLength(1);
+    await again.getState().whenSaved();
+    expect((await db.games.get(again.getState().gameId as string))?.dismissed).toEqual({});
+  });
+
+  it('undoing a knockout revives without asking again; redo knocks out again', async () => {
+    const store = await started(3);
+    store.getState().apply([lifeDraft(2, -40)]);
+    store.getState().confirm(openSuggestions(store.getState())[0] as Suggestion);
+    expect(store.getState().game.seats[1]?.out).not.toBeNull();
+    store.getState().undo();
+    expect(store.getState().game.seats[1]?.out).toBeNull();
+    expect(openSuggestions(store.getState())).toEqual([]);
+    expect(store.getState().dismissed).toEqual({ 'ko:2': 'life=0' });
+    // Undoing a plain life change does not dismiss anything.
+    store.getState().apply([lifeDraft(3, -40)]);
+    const lifeId = store.getState().events.at(-1)?.id as string;
+    store.getState().revert(lifeId);
+    store.getState().apply([lifeDraft(3, -40)]);
+    expect(openSuggestions(store.getState()).map((s) => s.key)).toEqual(['ko:3']);
+  });
+
+  it('undoing a last-standing game end does not end it again right away', async () => {
+    const store = await started(2);
+    store.getState().apply([eliminateDraft(1, 'concede', null, T)]);
+    store.getState().confirm(openSuggestions(store.getState())[0] as Suggestion);
+    expect(store.getState().game.phase).toBe('ended');
+    store.getState().undo();
+    expect(store.getState().game.phase).toBe('playing');
+    expect(openSuggestions(store.getState())).toEqual([]);
+  });
+
+  it('dismiss without a game does nothing', () => {
+    const store = makeStore();
+    store.getState().dismiss({ kind: 'end', key: 'end', signature: '', winner: null });
+    expect(store.getState().dismissed).toEqual({});
+    expect(store.getState().apply([lifeDraft(1, 1)])).toBe(false);
   });
 });

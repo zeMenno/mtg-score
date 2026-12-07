@@ -5,6 +5,7 @@ import { THEMES, isTheme, useSettings, type LanguagePreference } from '../../sto
 import { isLocale } from '../../i18n/translate';
 import { AppShell } from '../components/AppShell';
 import { buttonClass, cardClass, inputClass } from '../components/styles';
+import { AutoConfirmToggle } from '../board/TablePanel';
 
 const LANGUAGE_OPTIONS = ['auto', 'en', 'nl'] as const satisfies readonly LanguagePreference[];
 
@@ -105,6 +106,8 @@ export function SettingsScreen() {
   const theme = useSettings((s) => s.theme);
   const setLanguage = useSettings((s) => s.setLanguage);
   const setTheme = useSettings((s) => s.setTheme);
+  const autoConfirm = useSettings((s) => s.autoConfirm);
+  const setAutoConfirm = useSettings((s) => s.setAutoConfirm);
 
   const onLanguage = (e: ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
@@ -158,6 +161,14 @@ export function SettingsScreen() {
 
         <RelaySettings />
 
+        <section className={`${cardClass} flex flex-col gap-3`}>
+          <h2 className="text-seat font-semibold">{t('settings.autoConfirm')}</h2>
+          <AutoConfirmToggle
+            checked={autoConfirm}
+            onChange={setAutoConfirm}
+            testId="settings-autoconfirm"
+          />
+        </section>
         <section className={cardClass}>
           <h2 className="text-seat font-semibold">{t('settings.about')}</h2>
           <p className="text-sm text-ink-muted" data-testid="app-version">

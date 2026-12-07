@@ -26,6 +26,11 @@ export type GameRecord = {
   lastSeq: number;
   /** Seat arrangement from the table editor; null = preset layout. Device-local, not an event. */
   arrangement: SeatPlacement[] | null;
+  /**
+   * Knockout suggestions answered with "Not yet" (rules engine dismissals: key → signature).
+   * Device-local and not indexed, so adding it (P2) needed no schema version.
+   */
+  dismissed?: Record<string, string>;
 };
 
 export type EventRow = GameEvent & { gameId: string };

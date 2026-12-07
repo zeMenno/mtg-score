@@ -8,6 +8,7 @@ describe('prefs', () => {
       theme: 'mtgscore.theme',
       relays: 'mtgscore.relays',
       iosHintDismissed: 'mtgscore.iosHintDismissed',
+      autoConfirm: 'mtgscore.autoConfirm',
     });
   });
 

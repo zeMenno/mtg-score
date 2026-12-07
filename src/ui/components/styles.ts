@@ -7,6 +7,7 @@ export const buttonClass = {
   primary: `${base} bg-accent text-accent-ink hover:brightness-110 text-lg py-3`,
   secondary: `${base} bg-raised text-ink hover:bg-line py-3`,
   ghost: `${base} text-ink hover:bg-raised`,
+  danger: `${base} bg-danger text-canvas hover:brightness-110 py-3`,
   icon: 'inline-flex min-h-tap min-w-tap items-center justify-center rounded-full text-ink hover:bg-raised',
 } as const;
 

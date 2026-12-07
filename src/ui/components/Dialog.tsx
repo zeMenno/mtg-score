@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Icon } from './Icon';
+import { quarterTurn, turnedLayerStyle } from './turn';
 import { buttonClass } from './styles';
 
 type DialogProps = {
@@ -13,6 +14,11 @@ type DialogProps = {
   children: ReactNode;
   /** Wider panel (history, roster). */
   wide?: boolean;
+  /**
+   * Turn the dialog to face a player around the table (degrees clockwise, snapped to the nearest
+   * quarter turn): a seat's panel opens the right way up for that seat.
+   */
+  rotation?: number;
 };
 
 const FOCUSABLE =
@@ -22,6 +28,7 @@ const FOCUSABLE =
  * A modal dialog: backdrop, Escape and the close button dismiss it; focus moves in on open, is
  * kept inside with Tab and returns to the opener on close.
  */
+
 export function Dialog({
   title,
   onClose,
@@ -30,6 +37,7 @@ export function Dialog({
   closeTestId,
   children,
   wide = false,
+  rotation = 0,
 }: DialogProps) {
   const t = useT();
   const titleId = useId();
@@ -73,7 +81,9 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center"
+      className="fixed z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center"
+      style={turnedLayerStyle(rotation)}
+      data-rotation={quarterTurn(rotation)}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -84,7 +94,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`flex max-h-[90dvh] w-full ${wide ? 'max-w-xl' : 'max-w-md'} flex-col rounded-seat border border-line bg-surface shadow-2xl outline-none`}
+        className={`flex max-h-[min(90%,90dvh)] w-full ${wide ? 'max-w-xl' : 'max-w-md'} flex-col rounded-seat border border-line bg-surface shadow-2xl outline-none`}
         data-testid={testId}
       >
         <div className="flex items-center gap-2 border-b border-line py-1 pr-1 pl-5">

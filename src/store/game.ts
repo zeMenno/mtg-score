@@ -8,12 +8,21 @@
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { appendLocal, type EventDraft } from '../core/game/log';
-import { GameEventError } from '../core/game/reducer';
+import { GameEventError, chainBase } from '../core/game/reducer';
 import { shouldSnapshot, takeSnapshot, type Snapshot } from '../core/game/replay';
 import { setupDrafts, type GameSetup } from '../core/game/setup';
 import { initialState, type GameState } from '../core/game/state';
 import { TABLE_ACTOR, type GameEvent, type SeatId } from '../core/game/types';
 import { canRevert, revertDraft, undoDraft, undoTarget } from '../core/game/undo';
+import {
+  confirmDraft,
+  dismiss as dismissSuggestion,
+  dismissNew,
+  pendingSuggestions,
+  pruneDismissals,
+  type Dismissals,
+  type Suggestion,
+} from '../core/rules/knockout';
 import {
   COMMIT_DELAY_MS,
   addInput,
@@ -25,7 +34,13 @@ import {
 } from '../core/input/batch';
 import type { SeatPlacement } from '../core/table/layout';
 import { getDb, type MtgScoreDb } from '../data/db';
-import { appendEvents, createGame, loadCurrentGame, saveArrangement } from '../data/games';
+import {
+  appendEvents,
+  createGame,
+  loadCurrentGame,
+  saveArrangement,
+  saveDismissals,
+} from '../data/games';
 import { touchFriends } from '../data/roster';
 import { newId } from './ids';
 
@@ -58,6 +73,8 @@ export type GameStore = {
   writing: number;
   /** The stored log was damaged and cut at the last valid event. */
   recovered: boolean;
+  /** Knockout suggestions answered with "Not yet" (device-local, saved with the game). */
+  dismissed: Dismissals;
 
   load: () => Promise<void>;
   startGame: (setup: GameSetup) => Promise<void>;
@@ -65,6 +82,15 @@ export type GameStore = {
   /** Commits pending input now (one seat, or all). */
   flush: (seat?: SeatId) => void;
   cancelPending: () => void;
+  /**
+   * Applies events (commander damage, counters, tokens, knockouts, table actions …) all or
+   * nothing, after committing pending life input. False when the game refused them.
+   */
+  apply: (drafts: readonly EventDraft[]) => boolean;
+  /** Confirms a rules suggestion (knockout or game end). */
+  confirm: (suggestion: Suggestion) => boolean;
+  /** "Not yet": dismisses a suggestion until its condition changes. */
+  dismiss: (suggestion: Suggestion) => void;
   /** Discards pending input if there is any, otherwise reverts the newest change. */
   undo: () => void;
   revert: (eventId: string) => void;
@@ -76,7 +102,15 @@ export type GameStore = {
 
 const EMPTY: Pick<
   GameStore,
-  'gameId' | 'events' | 'game' | 'arrangement' | 'pending' | 'savedSeq' | 'saveError' | 'recovered'
+  | 'gameId'
+  | 'events'
+  | 'game'
+  | 'arrangement'
+  | 'pending'
+  | 'savedSeq'
+  | 'saveError'
+  | 'recovered'
+  | 'dismissed'
 > = {
   gameId: null,
   events: [],
@@ -86,7 +120,11 @@ const EMPTY: Pick<
   savedSeq: 0,
   saveError: false,
   recovered: false,
+  dismissed: {},
 };
+
+/** Undoing (or redoing) these brings a player back on purpose: don't ask again right away. */
+const KNOCKOUT_TYPES = new Set(['player/eliminated', 'player/revived', 'game/ended']);
 
 export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<GameStore>> {
   return create<GameStore>()((set, get) => {
@@ -133,7 +171,10 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
         if (error instanceof GameEventError) return false;
         throw error;
       }
-      set({ game: state, events: [...events, ...added] });
+      const before = get().dismissed;
+      const dismissed = pruneDismissals(state, before);
+      set({ game: state, events: [...events, ...added], dismissed });
+      if (dismissed !== before) storeDismissals(gameId, dismissed);
       const at = deps.now();
       persist(
         () => appendEvents(deps.db(), gameId, added, state, snapshots, at),
@@ -141,6 +182,21 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
         state.seq,
       );
       return true;
+    };
+
+    const storeDismissals = (gameId: string, dismissed: Dismissals) =>
+      persist(() => saveDismissals(deps.db(), gameId, dismissed), gameId, get().game.seq);
+
+    /** Reverts an event; after undoing a knockout or game end, its suggestion stays quiet. */
+    const revertEvent = (eventId: string) => {
+      const before = get().game;
+      const base = chainBase(before.entries, eventId).entry.event.type;
+      if (!dispatch([revertDraft(eventId, TABLE_ACTOR)])) return;
+      const { game, gameId, dismissed } = get();
+      if (!KNOCKOUT_TYPES.has(base) || gameId === null) return;
+      const next = dismissNew(before, game, dismissed);
+      set({ dismissed: next });
+      storeDismissals(gameId, next);
     };
 
     const commit = (changes: readonly LifeChange[]) =>
@@ -189,6 +245,7 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
               arrangement: loaded.record.arrangement,
               savedSeq: loaded.state.seq,
               recovered: loaded.recovered,
+              dismissed: pruneDismissals(loaded.state, loaded.record.dismissed ?? {}),
             });
           },
           () => {
@@ -255,18 +312,40 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
       flush,
       cancelPending,
 
+      apply: (drafts) => {
+        flush();
+        return dispatch(drafts);
+      },
+
+      confirm: (suggestion) => {
+        flush();
+        // Only a suggestion that still holds can be confirmed (the state may have moved on).
+        const current = pendingSuggestions(get().game, {}).find(
+          (s) => s.key === suggestion.key && s.signature === suggestion.signature,
+        );
+        return current !== undefined && dispatch([confirmDraft(current, TABLE_ACTOR)]);
+      },
+
+      dismiss: (suggestion) => {
+        const { gameId, dismissed } = get();
+        if (gameId === null) return;
+        const next = dismissSuggestion(dismissed, suggestion);
+        set({ dismissed: next });
+        storeDismissals(gameId, next);
+      },
+
       undo: () => {
         if (get().pending.length > 0) {
           cancelPending();
           return;
         }
         const draft = undoDraft(get().game, TABLE_ACTOR);
-        if (draft) dispatch([draft]);
+        if (draft) revertEvent(draft.payload.eventId);
       },
 
       revert: (eventId) => {
         flush();
-        if (canRevert(get().game, eventId)) dispatch([revertDraft(eventId, TABLE_ACTOR)]);
+        if (canRevert(get().game, eventId)) revertEvent(eventId);
       },
 
       endGame: (winner) => {
@@ -306,6 +385,11 @@ export function pendingDelta(store: Pick<GameStore, 'pending'>, seat: SeatId): n
 
 export function canUndo(store: Pick<GameStore, 'game' | 'pending'>): boolean {
   return store.pending.length > 0 || undoTarget(store.game) !== null;
+}
+
+/** Rules suggestions waiting for an answer (knockouts first, then the game end). */
+export function openSuggestions(store: Pick<GameStore, 'game' | 'dismissed'>): Suggestion[] {
+  return pendingSuggestions(store.game, store.dismissed);
 }
 
 export const useGame = createGameStore({

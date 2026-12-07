@@ -1,4 +1,14 @@
-import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
+import { reviveDraft } from '../../core/game/drafts';
+import { TABLE_ACTOR, type SeatId } from '../../core/game/types';
+import { pendingSuggestions, type KnockoutSuggestion } from '../../core/rules/knockout';
 import {
   angleFromPointer,
   moveSeat,
@@ -10,18 +20,22 @@ import {
 } from '../../core/table/layout';
 import { useT } from '../../i18n';
 import { canUndo, displayedLife, pendingDelta, useGame } from '../../store/game';
+import { useSettings } from '../../store/settings';
 import { Icon } from '../components/Icon';
 import { buttonClass } from '../components/styles';
 import { useElementSize } from '../hooks/useElementSize';
 import { useWakeLock } from '../platform/useWakeLock';
 import { EndGameDialog, GameMenu, GameOverPanel } from './GamePanels';
 import { HistoryPanel } from './HistoryPanel';
+import { EndGamePrompt, SeatKnockoutPrompt } from './KnockoutPrompt';
+import { SeatPanel } from './panel/SeatPanel';
 import { SeatEditorControls, type EditorHandlers } from './SeatEditorControls';
 import { SeatTile } from './SeatTile';
 import { seatName } from './seatText';
+import { TablePanel } from './TablePanel';
 import { useCommitOnHide } from './useCommitOnHide';
 
-type Panel = 'none' | 'history' | 'menu' | 'end';
+type Panel = 'none' | 'history' | 'menu' | 'end' | 'table' | { seat: SeatId };
 type Drag = {
   seat: number;
   kind: 'move' | 'rotate';
@@ -52,6 +66,11 @@ export function Board() {
   const undo = useGame((s) => s.undo);
   const flush = useGame((s) => s.flush);
   const setArrangement = useGame((s) => s.setArrangement);
+  const dismissed = useGame((s) => s.dismissed);
+  const apply = useGame((s) => s.apply);
+  const confirm = useGame((s) => s.confirm);
+  const dismiss = useGame((s) => s.dismiss);
+  const autoConfirm = useSettings((s) => s.autoConfirm);
 
   const playing = game.phase === 'playing';
   const ended = game.phase === 'ended';
@@ -66,6 +85,19 @@ export function Board() {
   const [draftIsPreset, setDraftIsPreset] = useState(false);
   const drag = useRef<Drag | null>(null);
   const editing = draft !== null;
+
+  const asking = useMemo(
+    () => (playing && !editing ? pendingSuggestions(game, dismissed) : []),
+    [game, dismissed, playing, editing],
+  );
+  const endPrompt = asking.find((s) => s.kind === 'end');
+  // A seat's panel only shows while that seat is in a running game.
+  const openSeat =
+    typeof panel === 'object' &&
+    playing &&
+    game.seats.find((s) => s.id === panel.seat)?.out === null
+      ? panel.seat
+      : null;
 
   const seatIds = game.seats.map((s) => s.id);
   const layout = resolveLayout(seatIds, draft ?? arrangement, width, height);
@@ -173,6 +205,10 @@ export function Board() {
           const placement = layout.seats.find((p) => p.seat === seat.id);
           if (placement === undefined) return null;
           const box = placementBox(placement, width, height);
+          const ko = asking.find(
+            (s): s is KnockoutSuggestion => s.kind === 'eliminate' && s.seat === seat.id,
+          );
+          const controls = playing && !editing;
           return (
             <SeatTile
               key={seat.id}
@@ -181,8 +217,31 @@ export function Board() {
               box={box}
               life={displayedLife({ game, pending }, seat.id)}
               pending={pendingDelta({ pending }, seat.id)}
-              interactive={playing && !editing}
+              interactive={controls}
               onDelta={(delta) => adjustLife(seat.id, delta)}
+              game={game}
+              {...(controls
+                ? {
+                    onOpen: () => {
+                      flush();
+                      setPanel({ seat: seat.id });
+                    },
+                    onRevive: () => apply([reviveDraft(seat.id, TABLE_ACTOR)]),
+                  }
+                : {})}
+              prompt={
+                ko === undefined ? undefined : (
+                  <SeatKnockoutPrompt
+                    suggestion={ko}
+                    seats={game.seats}
+                    autoConfirm={autoConfirm}
+                    onConfirm={() => {
+                      if (confirm(ko) && openSeat === ko.seat) setPanel('none');
+                    }}
+                    onDismiss={() => dismiss(ko)}
+                  />
+                )
+              }
             >
               {editing && (
                 <SeatEditorControls
@@ -227,6 +286,31 @@ export function Board() {
             >
               <Icon name="history" />
             </button>
+            <button
+              type="button"
+              className={toolButton}
+              onClick={() => {
+                flush();
+                setPanel('table');
+              }}
+              aria-label={t('board.table')}
+              title={t('board.table')}
+              data-testid="game-table"
+            >
+              <Icon name="table" />
+            </button>
+            {game.dayNight !== null && (
+              <span
+                className={`${toolButton} border-accent`}
+                role="img"
+                aria-label={t(game.dayNight === 'day' ? 'board.day' : 'board.night')}
+                title={t(game.dayNight === 'day' ? 'board.day' : 'board.night')}
+                data-testid="board-daynight"
+                data-state={game.dayNight}
+              >
+                <Icon name={game.dayNight === 'day' ? 'sun' : 'moon'} />
+              </span>
+            )}
             <button
               type="button"
               className={toolButton}
@@ -302,6 +386,24 @@ export function Board() {
         />
       )}
       {panel === 'end' && <EndGameDialog onClose={() => setPanel('none')} />}
+      {panel === 'table' && <TablePanel onClose={() => setPanel('none')} />}
+      {openSeat !== null && (
+        <SeatPanel
+          key={openSeat}
+          seat={openSeat}
+          rotation={layout.seats.find((p) => p.seat === openSeat)?.rotation ?? 0}
+          onClose={() => setPanel('none')}
+        />
+      )}
+      {endPrompt?.kind === 'end' && panel === 'none' && (
+        <EndGamePrompt
+          suggestion={endPrompt}
+          seats={game.seats}
+          autoConfirm={autoConfirm}
+          onConfirm={() => confirm(endPrompt)}
+          onDismiss={() => dismiss(endPrompt)}
+        />
+      )}
     </div>
   );
 }

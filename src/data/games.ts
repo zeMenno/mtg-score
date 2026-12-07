@@ -97,6 +97,24 @@ export async function appendEvents(
   });
 }
 
+/** Keeps only a plain `{ key: signature }` record of strings. */
+export function cleanDismissals(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
+export async function saveDismissals(
+  db: MtgScoreDb,
+  gameId: string,
+  dismissed: Readonly<Record<string, string>>,
+): Promise<void> {
+  await db.games.update(gameId, { dismissed: { ...dismissed } });
+}
+
 export async function saveArrangement(
   db: MtgScoreDb,
   gameId: string,
@@ -132,13 +150,14 @@ export async function loadGame(db: MtgScoreDb, gameId: string): Promise<LoadedGa
       Array.isArray(record.arrangement) && record.arrangement.every(isSeatPlacement)
         ? record.arrangement
         : null;
+    const clean = { ...record, arrangement, dismissed: cleanDismissals(record.dismissed) };
     try {
       const state = restore(events, snapshots);
-      return { record: { ...record, arrangement }, events, state, recovered: false };
+      return { record: clean, events, state, recovered: false };
     } catch {
       const salvaged = salvage(events);
       if (salvaged.events.length === 0) return null;
-      return { record: { ...record, arrangement }, ...salvaged, recovered: true };
+      return { record: clean, ...salvaged, recovered: true };
     }
   });
 }

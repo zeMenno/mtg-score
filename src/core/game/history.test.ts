@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildHistory } from './history';
-import { lifeDraft, play, revert, startedGame } from './testkit';
+import {
+  commanderDamageDraft as cmdr,
+  counterDraft,
+  counterNameDraft,
+  eliminateDraft,
+  reviveDraft,
+  seatTokenDraft,
+} from './drafts';
+import { PARTNERS, lifeDraft, play, revert, startedGame } from './testkit';
 import { TABLE_ACTOR } from './types';
 
 describe('buildHistory', () => {
@@ -84,5 +92,130 @@ describe('buildHistory', () => {
 
   it('is empty for an empty log', () => {
     expect(buildHistory([])).toEqual([]);
+  });
+});
+
+describe('buildHistory (P2 events)', () => {
+  const T = TABLE_ACTOR;
+
+  it('commander damage with the totals right after', () => {
+    const game = play(
+      [cmdr(1, 2, 1, 7, T), cmdr(1, 2, 1, -2, T)],
+      startedGame(2, 40, [[], PARTNERS]),
+    );
+    expect(buildHistory(game.events).slice(1)).toEqual([
+      expect.objectContaining({
+        kind: 'cmdr',
+        target: 1,
+        fromSeat: 2,
+        commanderIdx: 1,
+        amount: 7,
+        totalAfter: 7,
+        lifeAfter: 33,
+        // Undoing the hit alone would leave −2 after the correction.
+        revertible: false,
+      }),
+      expect.objectContaining({ kind: 'cmdr', amount: -2, totalAfter: 5, lifeAfter: 35 }),
+    ]);
+  });
+
+  it('counters, with the name of custom counters', () => {
+    const game = play(
+      [
+        counterDraft(1, 'poison', 3, T),
+        counterNameDraft(1, 'c1', 'Clue', T),
+        counterDraft(1, 'custom:c1', 2, T),
+        counterNameDraft(1, 'c1', 'Food', T),
+        counterNameDraft(1, 'c1', null, T),
+      ],
+      startedGame(2),
+    );
+    expect(buildHistory(game.events).slice(1)).toEqual([
+      expect.objectContaining({
+        kind: 'counter',
+        counter: 'poison',
+        delta: 3,
+        valueAfter: 3,
+        name: null,
+      }),
+      expect.objectContaining({ kind: 'counterName', name: 'Clue', previous: null }),
+      expect.objectContaining({
+        kind: 'counter',
+        counter: 'custom:c1',
+        valueAfter: 2,
+        name: 'Clue',
+      }),
+      expect.objectContaining({ kind: 'counterName', name: 'Food', previous: 'Clue' }),
+      expect.objectContaining({ kind: 'counterName', name: null, previous: 'Food' }),
+    ]);
+  });
+
+  it('tokens, knockouts and revives', () => {
+    let game = startedGame(3);
+    game = play([seatTokenDraft(game.state, 'monarch', 2, T)], game);
+    game = play([eliminateDraft(1, 'commander', 3, T), eliminateDraft(2, 'poison', null, T)], game);
+    game = play([reviveDraft(1, T)], game);
+    expect(buildHistory(game.events).slice(1)).toEqual([
+      expect.objectContaining({ kind: 'token', move: { token: 'monarch', from: null, to: 2 } }),
+      expect.objectContaining({ kind: 'eliminated', seat: 1, cause: 'commander', by: 3, order: 1 }),
+      expect.objectContaining({ kind: 'eliminated', seat: 2, cause: 'poison', by: null, order: 2 }),
+      expect.objectContaining({ kind: 'revived', seat: 1 }),
+    ]);
+  });
+
+  it('table actions with their changes, lives after and skipped targets', () => {
+    let game = play([eliminateDraft(3, 'concede', null, T)], startedGame(4));
+    game = play(
+      [
+        {
+          type: 'table/action',
+          actor: 1,
+          payload: { kind: 'drain', from: 1, targets: [2, 3, 4], amount: 2 },
+        },
+      ],
+      game,
+    );
+    expect(buildHistory(game.events).at(-1)).toEqual(
+      expect.objectContaining({
+        kind: 'tableAction',
+        action: 'drain',
+        from: 1,
+        amount: 2,
+        changes: [
+          { seat: 1, delta: 4 },
+          { seat: 2, delta: -2 },
+          { seat: 4, delta: -2 },
+        ],
+        hit: [2, 4],
+        gained: 4,
+        skipped: [3],
+      }),
+    );
+  });
+
+  it('group damage gains nothing', () => {
+    const game = play(
+      [
+        {
+          type: 'table/action',
+          actor: 1,
+          payload: { kind: 'group', from: 1, targets: [1, 2], amount: 3 },
+        },
+      ],
+      startedGame(2),
+    );
+    expect(buildHistory(game.events).at(-1)).toMatchObject({ hit: [1, 2], gained: 0, skipped: [] });
+  });
+
+  it('undo of a P2 event points at its base without a life total', () => {
+    let game = play([cmdr(1, 2, 0, 4, T)], startedGame(2));
+    const hit = game.events.at(-1)?.id as string;
+    game = play([revert(hit)], game);
+    expect(buildHistory(game.events).at(-1)).toMatchObject({
+      kind: 'revert',
+      baseId: hit,
+      redo: false,
+      lifeAfter: null,
+    });
   });
 });

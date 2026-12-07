@@ -10,7 +10,13 @@ import {
 } from './reducer';
 import { initialState, type GameState } from './state';
 import { empty, lifeDraft, play, revert, startedGame, visible } from './testkit';
-import { EVENT_TYPES, P1_EVENT_TYPES, TABLE_ACTOR, type GameEvent, type SeatId } from './types';
+import {
+  EVENT_TYPES,
+  IMPLEMENTED_EVENT_TYPES,
+  TABLE_ACTOR,
+  type GameEvent,
+  type SeatId,
+} from './types';
 
 function next(state: GameState, draft: EventDraft): GameEvent {
   return stampEvent(state, draft, { id: `x${state.seq + 1}`, at: 5000 });
@@ -44,8 +50,15 @@ describe('game/created', () => {
         commanders: [],
         life: 30,
         configured: false,
+        commanderDamage: {},
+        counters: {},
+        customCounters: {},
+        citysBlessing: false,
+        speed: 0,
+        out: null,
       })),
     );
+    expect(state).toMatchObject({ monarch: null, initiative: null, dayNight: null });
   });
 
   it.each([
@@ -104,6 +117,24 @@ describe('seat/configured', () => {
     expect(state.seats[0]?.configured).toBe(false);
   });
 
+  it('stores up to two commanders with trimmed names and Scryfall ids', () => {
+    const { state } = play(
+      [
+        configure({
+          seat: 1,
+          name: 'A',
+          color: 'red',
+          commanders: [{ name: ' Thrasios ', scryfallId: 'id-1' }, { name: '' }],
+        }),
+      ],
+      created(),
+    );
+    expect(state.seats[0]?.commanders).toEqual([
+      { name: 'Thrasios', scryfallId: 'id-1' },
+      { name: '' },
+    ]);
+  });
+
   it('defaults roster id and commanders', () => {
     const { state } = play([configure({ seat: 1, name: '', color: 'red' })], created());
     expect(state.seats[0]).toMatchObject({ name: '', rosterId: null, commanders: [] });
@@ -118,6 +149,20 @@ describe('seat/configured', () => {
     [{ seat: 1, name: 'A', color: 'red', rosterId: '' }, 'payload'],
     [{ seat: 1, name: 'A', color: 'red', rosterId: 4 }, 'payload'],
     [{ seat: 1, name: 'A', color: 'red', commanders: 'Krenko' }, 'payload'],
+    [
+      {
+        seat: 1,
+        name: 'A',
+        color: 'red',
+        commanders: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+      },
+      'payload',
+    ],
+    [{ seat: 1, name: 'A', color: 'red', commanders: [null] }, 'payload'],
+    [{ seat: 1, name: 'A', color: 'red', commanders: [{ name: 3 }] }, 'payload'],
+    [{ seat: 1, name: 'A', color: 'red', commanders: [{ name: 'x'.repeat(81) }] }, 'payload'],
+    [{ seat: 1, name: 'A', color: 'red', commanders: [{ name: 'K', scryfallId: '' }] }, 'payload'],
+    [{ seat: 1, name: 'A', color: 'red', commanders: [{ name: 'K', scryfallId: 5 }] }, 'payload'],
   ])('rejects %j (%s)', (payload, code) => {
     expect(rejection(created().state, configure(payload))).toBe(code);
   });
@@ -393,8 +438,8 @@ describe('common checks', () => {
     expect(checkEvent(game.state, event)).toBe('duplicateId');
   });
 
-  it.each(EVENT_TYPES.filter((t) => !(P1_EVENT_TYPES as readonly string[]).includes(t)))(
-    '%s is typed but not implemented in P1',
+  it.each(EVENT_TYPES.filter((t) => !(IMPLEMENTED_EVENT_TYPES as readonly string[]).includes(t)))(
+    '%s is typed but not implemented until P3',
     (type) => {
       const { state } = startedGame(2);
       const draft = { type, actor: TABLE_ACTOR, payload: {} } as unknown as EventDraft;

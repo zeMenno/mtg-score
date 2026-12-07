@@ -15,6 +15,7 @@ import {
   saveArrangement,
   setCurrentGameId,
 } from './games';
+import { cleanDismissals, saveDismissals } from './games';
 
 let db: MtgScoreDb;
 let n = 0;
@@ -59,7 +60,22 @@ describe('games repository', () => {
     });
     expect(await getCurrentGameId(db)).toBe(game.state.gameId);
     const loaded = await loadCurrentGame(db);
-    expect(loaded).toEqual({ record, events: game.events, state: game.state, recovered: false });
+    expect(loaded).toEqual({
+      record: { ...record, dismissed: {} },
+      events: game.events,
+      state: game.state,
+      recovered: false,
+    });
+  });
+
+  it('saves and loads "Not yet" dismissals; garbage loads as none', async () => {
+    const game = startedGame(2);
+    await stored(game);
+    const id = game.state.gameId as string;
+    await saveDismissals(db, id, { 'ko:1': 'life=0' });
+    expect((await loadGame(db, id))?.record.dismissed).toEqual({ 'ko:1': 'life=0' });
+    await db.games.update(id, { dismissed: 'nonsense' as never });
+    expect((await loadGame(db, id))?.record.dismissed).toEqual({});
   });
 
   it('appends events in order and survives reopening the database', async () => {
@@ -195,5 +211,15 @@ describe('games repository', () => {
     expect(await loadCurrentGame(db)).toBeNull();
     await setCurrentGameId(db, null);
     expect(await getCurrentGameId(db)).toBeNull();
+  });
+});
+
+describe('dismissals (P2)', () => {
+  it('cleanDismissals keeps only string signatures', () => {
+    expect(cleanDismissals({ 'ko:1': 'life=0', bad: 3 })).toEqual({ 'ko:1': 'life=0' });
+    expect(cleanDismissals(null)).toEqual({});
+    expect(cleanDismissals(['x'])).toEqual({});
+    expect(cleanDismissals('x')).toEqual({});
+    expect(cleanDismissals(undefined)).toEqual({});
   });
 });

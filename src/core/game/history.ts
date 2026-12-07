@@ -3,8 +3,29 @@
  * Built by replaying the log, so every line knows the totals at the moment it happened.
  */
 import { applyEvent, chainBase } from './reducer';
-import { getSeat, initialState, isEntryActive, type GameState } from './state';
-import type { GameEndReason, GameEvent, SeatId } from './types';
+import {
+  commanderDamageFrom,
+  counterValue,
+  getSeat,
+  initialState,
+  isEntryActive,
+  koOrder,
+  type GameState,
+  type LifeChange,
+  type LogEntry,
+  type SeatState,
+} from './state';
+import type {
+  CounterKey,
+  CustomCounterKey,
+  EliminationCause,
+  GameEndReason,
+  GameEvent,
+  SeatId,
+  TableActionKind,
+  TokenMove,
+} from './types';
+import { casterGains } from './tableAction';
 import { canRevert } from './undo';
 
 type ItemBase = {
@@ -23,8 +44,58 @@ export type HistoryItem =
   | (ItemBase & { kind: 'life'; seat: SeatId; delta: number; lifeAfter: number })
   | (ItemBase & { kind: 'ended'; reason: GameEndReason; winner: SeatId | null })
   | (ItemBase & {
+      kind: 'cmdr';
+      target: SeatId;
+      fromSeat: SeatId;
+      commanderIdx: number;
+      amount: number;
+      /** Damage from this commander to the target right after, and the target's life. */
+      totalAfter: number;
+      lifeAfter: number;
+    })
+  | (ItemBase & {
+      kind: 'counter';
+      seat: SeatId;
+      counter: CounterKey;
+      delta: number;
+      valueAfter: number;
+      /** Name of a custom counter at that moment (null for the built-in counters). */
+      name: string | null;
+    })
+  | (ItemBase & {
+      kind: 'counterName';
+      seat: SeatId;
+      counter: CustomCounterKey;
+      name: string | null;
+      previous: string | null;
+    })
+  | (ItemBase & { kind: 'token'; move: TokenMove })
+  | (ItemBase & {
+      kind: 'eliminated';
+      seat: SeatId;
+      cause: EliminationCause;
+      by: SeatId | null;
+      /** KO order at that moment (1 = first out). */
+      order: number;
+    })
+  | (ItemBase & { kind: 'revived'; seat: SeatId })
+  | (ItemBase & {
+      kind: 'tableAction';
+      action: TableActionKind;
+      from: SeatId;
+      amount: number;
+      /** Net life change per seat (eliminated targets are not in it). */
+      changes: readonly LifeChange[];
+      /** Targets that were still in the game and lost `amount`. */
+      hit: readonly SeatId[];
+      /** Life the caster gained (drain, lifelink), before its own loss as a target. */
+      gained: number;
+      /** Targets that were already out and lost nothing. */
+      skipped: readonly SeatId[];
+    })
+  | (ItemBase & {
       kind: 'revert';
-      /** The life change or game end this undo/redo is about. */
+      /** The change this undo/redo is about. */
       baseId: string;
       /** True when this line re-applied the base event (a redo). */
       redo: boolean;
@@ -38,8 +109,12 @@ type Detail = HistoryItem extends infer I
     : never
   : never;
 
+function seatOf(state: GameState, seat: SeatId): SeatState {
+  return getSeat(state, seat) as SeatState;
+}
+
 function lifeOf(state: GameState, seat: SeatId): number {
-  return (getSeat(state, seat) as { life: number }).life;
+  return seatOf(state, seat).life;
 }
 
 function describe(before: GameState, after: GameState, event: GameEvent): Detail | null {
@@ -53,6 +128,66 @@ function describe(before: GameState, after: GameState, event: GameEvent): Detail
         delta: event.payload.delta,
         lifeAfter: lifeOf(after, event.payload.seat),
       };
+    case 'cmdr/damage': {
+      const { target, fromSeat, commanderIdx, amount } = event.payload;
+      return {
+        kind: 'cmdr',
+        target,
+        fromSeat,
+        commanderIdx,
+        amount,
+        totalAfter: commanderDamageFrom(seatOf(after, target), fromSeat, commanderIdx),
+        lifeAfter: lifeOf(after, target),
+      };
+    }
+    case 'counter/changed': {
+      const { seat, counter, delta } = event.payload;
+      return {
+        kind: 'counter',
+        seat,
+        counter,
+        delta,
+        valueAfter: counterValue(seatOf(after, seat), counter),
+        name: seatOf(after, seat).customCounters[counter] ?? null,
+      };
+    }
+    case 'counter/named': {
+      const { seat, counter, name } = event.payload;
+      return {
+        kind: 'counterName',
+        seat,
+        counter,
+        name: name === null ? null : (seatOf(after, seat).customCounters[counter] as string),
+        previous: seatOf(before, seat).customCounters[counter] ?? null,
+      };
+    }
+    case 'token/moved':
+      return { kind: 'token', move: event.payload };
+    case 'player/eliminated':
+      return {
+        kind: 'eliminated',
+        seat: event.payload.seat,
+        cause: event.payload.cause,
+        by: event.payload.by ?? null,
+        order: koOrder(after, event.payload.seat) as number,
+      };
+    case 'player/revived':
+      return { kind: 'revived', seat: event.payload.seat };
+    case 'table/action': {
+      const { kind, from, targets, amount } = event.payload;
+      const hit = targets.filter((t) => seatOf(before, t).out === null);
+      return {
+        kind: 'tableAction',
+        action: kind,
+        from,
+        amount,
+        // The reducer stores the expansion with every table action.
+        changes: (after.entries[event.id] as LogEntry).changes as readonly LifeChange[],
+        hit,
+        gained: casterGains(kind) ? amount * hit.length : 0,
+        skipped: targets.filter((t) => !hit.includes(t)),
+      };
+    }
     case 'game/ended':
       return {
         kind: 'ended',
@@ -71,7 +206,7 @@ function describe(before: GameState, after: GameState, event: GameEvent): Detail
       };
     }
     default:
-      // Setup events are summarised by "game started"; P2+ types get lines when implemented.
+      // Setup events are summarised by "game started"; turns and timers get lines in P3.
       return null;
   }
 }

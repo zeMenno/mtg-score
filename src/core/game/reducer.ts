@@ -4,17 +4,38 @@
  * Undo is an `event/reverted` event that switches the target's effect off. Reverting a revert
  * switches the original back on (redo), so a revert chain alternates: off, on, off …
  */
-import { getSeat, isEntryActive, type GameState, type LogEntry, type SeatState } from './state';
-import type { P1_EVENT_TYPES } from './types';
+import { cleanCounterName, isCustomKey, seatHasCounter } from './counters';
+import { isRegisterEvent, refreshSlot, writeSlot } from './registers';
 import {
+  cmdrKey,
+  commanderCount,
+  getSeat,
+  isEntryActive,
+  newSeat,
+  type GameState,
+  type LifeChange,
+  type LogEntry,
+  type SeatState,
+} from './state';
+import { casterMayBeTarget, expandTableAction } from './tableAction';
+import type { IMPLEMENTED_EVENT_TYPES } from './types';
+import {
+  MAX_COMMANDERS,
+  MAX_COMMANDER_NAME_LENGTH,
+  MAX_COUNTER_VALUE,
+  MAX_CUSTOM_COUNTERS,
   MAX_LIFE_DELTA,
   MAX_NAME_LENGTH,
   MAX_SEATS,
+  MAX_SPEED,
   MAX_STARTING_LIFE,
   MIN_SEATS,
   MIN_STARTING_LIFE,
   SEAT_COLOR_IDS,
+  TABLE_ACTION_KINDS,
   TABLE_ACTOR,
+  type CommanderRef,
+  type EliminationCause,
   type GameEndReason,
   type GameEvent,
   type GameEventOf,
@@ -31,7 +52,13 @@ export type RejectionCode =
   | 'target'
   | 'alreadyReverted'
   | 'duplicateId'
-  | 'unsupported';
+  | 'unsupported'
+  /** The seat it changes is knocked out (or every target of a table action is). */
+  | 'eliminated'
+  /** It would take a counter or commander damage below 0 or past its maximum. */
+  | 'range'
+  /** Its `from` no longer matches the current value (someone changed it first). */
+  | 'stale';
 
 export class GameEventError extends Error {
   readonly code: RejectionCode;
@@ -46,6 +73,8 @@ export class GameEventError extends Error {
 }
 
 const END_REASONS: readonly GameEndReason[] = ['manual', 'lastStanding', 'abandoned'];
+const DAY_NIGHT: readonly unknown[] = ['day', 'night'];
+const CAUSES: readonly EliminationCause[] = ['life', 'commander', 'poison', 'concede', 'other'];
 
 function isInt(value: unknown): value is number {
   return Number.isInteger(value);
@@ -57,6 +86,28 @@ function isIntIn(value: unknown, min: number, max: number): boolean {
 
 function hasSeat(state: GameState, seat: unknown): boolean {
   return isInt(seat) && getSeat(state, seat) !== undefined;
+}
+
+/** 'seat' for an unknown seat, 'eliminated' for a knocked-out one, null when it is in play. */
+function checkLiveSeat(state: GameState, seat: unknown): RejectionCode | null {
+  if (!hasSeat(state, seat)) return 'seat';
+  return (getSeat(state, seat as SeatId) as SeatState).out === null ? null : 'eliminated';
+}
+
+function isCommanderRef(value: unknown): value is CommanderRef {
+  if (typeof value !== 'object' || value === null) return false;
+  const { name, scryfallId } = value as Record<string, unknown>;
+  if (typeof name !== 'string' || name.trim().length > MAX_COMMANDER_NAME_LENGTH) return false;
+  return scryfallId === undefined || (typeof scryfallId === 'string' && scryfallId !== '');
+}
+
+/** Counters and commander damage never go below 0 or past the maximum. */
+function inRange(state: GameState): boolean {
+  return state.seats.every(
+    (s) =>
+      Object.values(s.counters).every((v) => v >= 0 && v <= MAX_COUNTER_VALUE) &&
+      Object.values(s.commanderDamage).every((v) => v >= 0 && v <= MAX_COUNTER_VALUE),
+  );
 }
 
 /**
@@ -107,8 +158,9 @@ function checkSeatConfigured(
   if (typeof name !== 'string' || name.trim().length > MAX_NAME_LENGTH) return 'payload';
   if (!(SEAT_COLOR_IDS as readonly unknown[]).includes(color)) return 'payload';
   if (rosterId !== undefined && (typeof rosterId !== 'string' || rosterId === '')) return 'payload';
-  if (commanders !== undefined && !Array.isArray(commanders)) return 'payload';
-  return null;
+  if (commanders === undefined) return null;
+  if (!Array.isArray(commanders) || commanders.length > MAX_COMMANDERS) return 'payload';
+  return commanders.every(isCommanderRef) ? null : 'payload';
 }
 
 function checkRevert(state: GameState, event: GameEventOf<'event/reverted'>): RejectionCode | null {
@@ -118,7 +170,119 @@ function checkRevert(state: GameState, event: GameEventOf<'event/reverted'>): Re
   if (!isEntryActive(target)) return 'alreadyReverted';
   const base = resolveToggle(state.entries, event.payload.eventId, false);
   const needed = base?.entry.event.type === 'game/ended' && !base.active ? 'ended' : 'playing';
-  return state.phase === needed ? null : 'phase';
+  if (state.phase !== needed) return 'phase';
+  // Undoing an old change may not leave a counter or commander damage below 0.
+  return inRange(block(remember(state, event), event.payload.eventId)) ? null : 'range';
+}
+
+function checkCommanderDamage(
+  state: GameState,
+  event: GameEventOf<'cmdr/damage'>,
+): RejectionCode | null {
+  const { target, fromSeat, commanderIdx, amount } = event.payload;
+  const live = checkLiveSeat(state, target);
+  if (live !== null) return live;
+  if (!hasSeat(state, fromSeat)) return 'seat';
+  if (fromSeat === target) return 'payload';
+  const source = getSeat(state, fromSeat) as SeatState;
+  if (!isIntIn(commanderIdx, 0, commanderCount(source) - 1)) return 'payload';
+  if (!isIntIn(amount, -MAX_LIFE_DELTA, MAX_LIFE_DELTA) || amount === 0) return 'payload';
+  const taken = (getSeat(state, target) as SeatState).commanderDamage[
+    cmdrKey(fromSeat, commanderIdx)
+  ];
+  const total = (taken ?? 0) + amount;
+  return total < 0 || total > MAX_COUNTER_VALUE ? 'range' : null;
+}
+
+function checkCounter(
+  state: GameState,
+  event: GameEventOf<'counter/changed'>,
+): RejectionCode | null {
+  const { seat, counter, delta } = event.payload;
+  const live = checkLiveSeat(state, seat);
+  if (live !== null) return live;
+  const target = getSeat(state, seat) as SeatState;
+  if (!seatHasCounter(target, counter)) return 'payload';
+  if (!isIntIn(delta, -MAX_COUNTER_VALUE, MAX_COUNTER_VALUE) || delta === 0) return 'payload';
+  const total = (target.counters[counter] ?? 0) + delta;
+  return total < 0 || total > MAX_COUNTER_VALUE ? 'range' : null;
+}
+
+function checkCounterName(
+  state: GameState,
+  event: GameEventOf<'counter/named'>,
+): RejectionCode | null {
+  const { seat, counter, name } = event.payload;
+  const live = checkLiveSeat(state, seat);
+  if (live !== null) return live;
+  if (!isCustomKey(counter)) return 'payload';
+  const target = getSeat(state, seat) as SeatState;
+  const current = target.customCounters[counter];
+  if (name === null) return current === undefined ? 'target' : null;
+  const clean = cleanCounterName(name);
+  if (clean === null || clean === current) return 'payload';
+  const count = Object.keys(target.customCounters).length;
+  return current === undefined && count >= MAX_CUSTOM_COUNTERS ? 'range' : null;
+}
+
+function checkToken(state: GameState, event: GameEventOf<'token/moved'>): RejectionCode | null {
+  const p = event.payload;
+  switch (p.token) {
+    case 'monarch':
+    case 'initiative': {
+      if (p.to !== null) {
+        const live = checkLiveSeat(state, p.to);
+        if (live !== null) return live;
+      }
+      if (p.from !== state[p.token]) return 'stale';
+      return p.from === p.to ? 'payload' : null;
+    }
+    case 'dayNight':
+      // Stored or received data may not match the types.
+      if (!DAY_NIGHT.includes(p.to)) return 'payload';
+      if (p.from !== state.dayNight) return 'stale';
+      return p.from === p.to ? 'payload' : null;
+    case 'citysBlessing':
+    case 'speed': {
+      const live = checkLiveSeat(state, p.seat);
+      if (live !== null) return live;
+      const seat = getSeat(state, p.seat) as SeatState;
+      const valid = p.token === 'speed' ? isIntIn(p.to, 0, MAX_SPEED) : typeof p.to === 'boolean';
+      if (!valid) return 'payload';
+      if (p.from !== (p.token === 'speed' ? seat.speed : seat.citysBlessing)) return 'stale';
+      return p.from === p.to ? 'payload' : null;
+    }
+    default:
+      return 'payload';
+  }
+}
+
+function checkTableAction(
+  state: GameState,
+  event: GameEventOf<'table/action'>,
+): RejectionCode | null {
+  const { kind, from, targets, amount } = event.payload;
+  if (!TABLE_ACTION_KINDS.includes(kind)) return 'payload';
+  const live = checkLiveSeat(state, from);
+  if (live !== null) return live;
+  if (!isIntIn(amount, 1, MAX_LIFE_DELTA)) return 'payload';
+  if (!Array.isArray(targets) || targets.length === 0) return 'payload';
+  if (new Set(targets).size !== targets.length) return 'payload';
+  if (!targets.every((t) => hasSeat(state, t))) return 'seat';
+  if (!casterMayBeTarget(kind) && targets.includes(from)) return 'payload';
+  return expandTableAction(state, event.payload).length > 0 ? null : 'eliminated';
+}
+
+function checkElimination(
+  state: GameState,
+  event: GameEventOf<'player/eliminated'>,
+): RejectionCode | null {
+  const { seat, cause, by } = event.payload;
+  const live = checkLiveSeat(state, seat);
+  if (live !== null) return live;
+  if (!CAUSES.includes(cause)) return 'payload';
+  if (by !== undefined && !hasSeat(state, by)) return 'seat';
+  return by === seat ? 'payload' : null;
 }
 
 function checkPayload(state: GameState, event: GameEvent): RejectionCode | null {
@@ -138,10 +302,29 @@ function checkPayload(state: GameState, event: GameEvent): RejectionCode | null 
     case 'life/changed': {
       if (state.phase !== 'playing') return 'phase';
       const { seat, delta, source } = event.payload;
-      if (!hasSeat(state, seat)) return 'seat';
+      const live = checkLiveSeat(state, seat);
+      if (live !== null) return live;
       if (source !== undefined && !hasSeat(state, source)) return 'seat';
       if (!isIntIn(delta, -MAX_LIFE_DELTA, MAX_LIFE_DELTA) || delta === 0) return 'payload';
       return null;
+    }
+    case 'cmdr/damage':
+      return state.phase === 'playing' ? checkCommanderDamage(state, event) : 'phase';
+    case 'counter/changed':
+      return state.phase === 'playing' ? checkCounter(state, event) : 'phase';
+    case 'counter/named':
+      return state.phase === 'playing' ? checkCounterName(state, event) : 'phase';
+    case 'token/moved':
+      return state.phase === 'playing' ? checkToken(state, event) : 'phase';
+    case 'table/action':
+      return state.phase === 'playing' ? checkTableAction(state, event) : 'phase';
+    case 'player/eliminated':
+      return state.phase === 'playing' ? checkElimination(state, event) : 'phase';
+    case 'player/revived': {
+      if (state.phase !== 'playing') return 'phase';
+      const { seat } = event.payload;
+      if (!hasSeat(state, seat)) return 'seat';
+      return (getSeat(state, seat) as SeatState).out === null ? 'target' : null;
     }
     case 'game/ended': {
       if (state.phase !== 'playing') return 'phase';
@@ -182,6 +365,47 @@ function adjustLife(state: GameState, seat: SeatId, delta: number): GameState {
   return updateSeat(state, seat, (s) => ({ ...s, life: s.life + delta }));
 }
 
+/** Adds to a counter-like record, dropping entries that return to 0. */
+function addTo(
+  record: Readonly<Record<string, number>>,
+  key: string,
+  delta: number,
+): Record<string, number> {
+  const { [key]: current = 0, ...rest } = record;
+  const value = current + delta;
+  return value === 0 ? rest : { ...rest, [key]: value };
+}
+
+function commanderDamage(
+  state: GameState,
+  event: GameEventOf<'cmdr/damage'>,
+  sign: 1 | -1,
+): GameState {
+  const { target, fromSeat, commanderIdx, amount } = event.payload;
+  const damage = sign * amount;
+  return updateSeat(state, target, (s) => ({
+    ...s,
+    life: s.life - damage,
+    commanderDamage: addTo(s.commanderDamage, cmdrKey(fromSeat, commanderIdx), damage),
+  }));
+}
+
+function changeCounter(
+  state: GameState,
+  event: GameEventOf<'counter/changed'>,
+  sign: 1 | -1,
+): GameState {
+  const { seat, counter, delta } = event.payload;
+  return updateSeat(state, seat, (s) => ({
+    ...s,
+    counters: addTo(s.counters, counter, sign * delta),
+  }));
+}
+
+function applyChanges(state: GameState, changes: readonly LifeChange[], sign: 1 | -1): GameState {
+  return changes.reduce((next, c) => adjustLife(next, c.seat, sign * c.delta), state);
+}
+
 function endGame(state: GameState, event: GameEventOf<'game/ended'>): GameState {
   return {
     ...state,
@@ -206,9 +430,17 @@ function withBlockers(state: GameState, id: string, change: number): GameState {
 /** Applies (`on`) or removes the effect of a remembered event. */
 function toggleEffect(state: GameState, entry: LogEntry, on: boolean): GameState {
   const event = entry.event;
+  const sign = on ? 1 : -1;
+  if (isRegisterEvent(event)) return refreshSlot(state, event);
   switch (event.type) {
     case 'life/changed':
-      return adjustLife(state, event.payload.seat, on ? event.payload.delta : -event.payload.delta);
+      return adjustLife(state, event.payload.seat, sign * event.payload.delta);
+    case 'cmdr/damage':
+      return commanderDamage(state, event, sign);
+    case 'counter/changed':
+      return changeCounter(state, event, sign);
+    case 'table/action':
+      return applyChanges(state, entry.changes as readonly LifeChange[], sign);
     case 'game/ended':
       return on ? endGame(state, event) : reopenGame(state);
     case 'event/reverted':
@@ -230,27 +462,27 @@ function unblock(state: GameState, id: string): GameState {
   return isEntryActive(entry) ? toggleEffect(next, entry, true) : next;
 }
 
-function remember(state: GameState, event: LogEntry['event']): GameState {
-  return { ...state, entries: { ...state.entries, [event.id]: { event, blockers: 0 } } };
+function remember(
+  state: GameState,
+  event: LogEntry['event'],
+  changes?: readonly LifeChange[],
+): GameState {
+  const entry: LogEntry =
+    changes === undefined ? { event, blockers: 0 } : { event, blockers: 0, changes };
+  return { ...state, entries: { ...state.entries, [event.id]: entry } };
 }
 
-/** Events the P1 reducer implements (`checkEvent` rejects the others as `unsupported`). */
-type ImplementedEvent = Extract<GameEvent, { type: (typeof P1_EVENT_TYPES)[number] }>;
+/** Events the reducer implements (`checkEvent` rejects the others as `unsupported`). */
+type ImplementedEvent = Extract<GameEvent, { type: (typeof IMPLEMENTED_EVENT_TYPES)[number] }>;
 
 /** Applies an event that `checkEvent` accepted. */
 function reduceValid(state: GameState, event: ImplementedEvent): GameState {
   switch (event.type) {
     case 'game/created': {
       const { startingLife, seatCount } = event.payload;
-      const seats: SeatState[] = Array.from({ length: seatCount }, (_, i) => ({
-        id: i + 1,
-        name: '',
-        color: null,
-        rosterId: null,
-        commanders: [],
-        life: startingLife,
-        configured: false,
-      }));
+      const seats: SeatState[] = Array.from({ length: seatCount }, (_, i) =>
+        newSeat(i + 1, startingLife),
+      );
       return {
         ...state,
         phase: 'setup',
@@ -267,7 +499,7 @@ function reduceValid(state: GameState, event: ImplementedEvent): GameState {
         name: name.trim(),
         color,
         rosterId: rosterId ?? null,
-        commanders: commanders ?? [],
+        commanders: (commanders ?? []).map((c) => ({ ...c, name: c.name.trim() })),
         configured: true,
       }));
     }
@@ -275,6 +507,20 @@ function reduceValid(state: GameState, event: ImplementedEvent): GameState {
       return { ...state, phase: 'playing', turn: 1, startedAt: event.at };
     case 'life/changed':
       return adjustLife(remember(state, event), event.payload.seat, event.payload.delta);
+    case 'cmdr/damage':
+      return commanderDamage(remember(state, event), event, 1);
+    case 'counter/changed':
+      return changeCounter(remember(state, event), event, 1);
+    case 'table/action': {
+      const changes = expandTableAction(state, event.payload);
+      return applyChanges(remember(state, event, changes), changes, 1);
+    }
+    case 'counter/named':
+    case 'token/moved':
+    case 'player/eliminated':
+    case 'player/revived':
+      // The newest event of a slot sets its value.
+      return writeSlot(remember(state, event), event, event);
     case 'game/ended':
       return endGame(remember(state, event), event);
     case 'event/reverted':

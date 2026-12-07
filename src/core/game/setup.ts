@@ -10,7 +10,10 @@ import {
   MIN_SEATS,
   MIN_STARTING_LIFE,
   SEAT_COLOR_IDS,
+  MAX_COMMANDERS,
+  MAX_COMMANDER_NAME_LENGTH,
   TABLE_ACTOR,
+  type CommanderRef,
   type SeatColorId,
 } from './types';
 
@@ -32,12 +35,38 @@ export function parseStartingLife(input: string): ParseResult {
   return { ok: true, value };
 }
 
-export type SeatSetup = { name: string; color: SeatColorId; rosterId?: string };
+export type SeatSetup = {
+  name: string;
+  color: SeatColorId;
+  rosterId?: string;
+  /** One commander, or two for partners / a background. Empty names are allowed. */
+  commanders?: readonly CommanderRef[];
+};
 export type GameSetup = { startingLife: number; seats: readonly SeatSetup[] };
 
 /** Trims a name and cuts it to the maximum length. */
 export function cleanName(name: string): string {
   return name.trim().slice(0, MAX_NAME_LENGTH).trim();
+}
+
+/** Trims commander names, cuts them to the maximum length and keeps at most two. */
+export function cleanCommanders(commanders: readonly CommanderRef[]): CommanderRef[] {
+  return commanders.slice(0, MAX_COMMANDERS).map((c) => ({
+    ...c,
+    name: c.name.trim().slice(0, MAX_COMMANDER_NAME_LENGTH).trim(),
+  }));
+}
+
+/**
+ * The commanders a setup form describes: none when there is one commander without a name (the
+ * seat still has one unnamed commander slot), otherwise one or two.
+ */
+export function commandersFromForm(names: readonly string[], partner: boolean): CommanderRef[] {
+  const list = cleanCommanders(
+    (partner ? names.slice(0, 2) : names.slice(0, 1)).map((name) => ({ name })),
+  );
+  if (partner) while (list.length < 2) list.push({ name: '' });
+  return !partner && list[0]?.name === '' ? [] : list;
 }
 
 /** Default colours: seat n gets the n-th colour. */
@@ -91,6 +120,9 @@ export function setupDrafts(setup: GameSetup): EventDraft[] {
         name: cleanName(seat.name),
         color: seat.color,
         ...(seat.rosterId === undefined ? {} : { rosterId: seat.rosterId }),
+        ...(seat.commanders === undefined || seat.commanders.length === 0
+          ? {}
+          : { commanders: cleanCommanders(seat.commanders) }),
       },
     });
   });

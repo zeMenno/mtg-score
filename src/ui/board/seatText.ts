@@ -32,3 +32,8 @@ export function seatColor(id: SeatColorId | null, fallbackIndex = 1): SeatColor 
 export function colorLabelKey(id: SeatColorId): MessageKey {
   return `color.${id}`;
 }
+
+/** Test id fragment for a counter key (`mana:W` → `mana-W`). */
+export function counterTestId(counter: string): string {
+  return counter.replace(':', '-');
+}

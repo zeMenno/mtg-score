@@ -11,6 +11,8 @@ export const PREF_KEYS = {
   relays: 'mtgscore.relays',
   /** '1' once the iOS "Add to Home Screen" hint was dismissed. */
   iosHintDismissed: 'mtgscore.iosHintDismissed',
+  /** '1' = knockout and game-end suggestions confirm themselves after the 3-second countdown. */
+  autoConfirm: 'mtgscore.autoConfirm',
 } as const;
 
 export type PrefKey = (typeof PREF_KEYS)[keyof typeof PREF_KEYS];

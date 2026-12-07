@@ -6,14 +6,16 @@ import {
   DEFAULT_STARTING_LIFE,
   STARTING_LIFE_PRESETS,
   assignColor,
+  cleanCommanders,
   cleanName,
+  commandersFromForm,
   defaultColors,
   isValidSetup,
   parseStartingLife,
   setupDrafts,
 } from './setup';
 import { play, setupFor } from './testkit';
-import { MAX_NAME_LENGTH, SEAT_COLOR_IDS } from './types';
+import { MAX_COMMANDER_NAME_LENGTH, MAX_NAME_LENGTH, SEAT_COLOR_IDS } from './types';
 
 describe('parseStartingLife', () => {
   it.each([
@@ -120,6 +122,58 @@ describe('setup helpers', () => {
     expect(state.seats.map((s) => [s.name, s.color, s.rosterId, s.life])).toEqual([
       ['Anna', 'sky', 'r1', 30],
       ['', 'red', null, 30],
+    ]);
+  });
+});
+
+describe('commanders in setup', () => {
+  it('cleanCommanders trims, cuts and keeps at most two', () => {
+    expect(
+      cleanCommanders([
+        { name: '  Krenko ', scryfallId: 'abc' },
+        { name: 'x'.repeat(MAX_COMMANDER_NAME_LENGTH + 5) },
+        { name: 'third' },
+      ]),
+    ).toEqual([
+      { name: 'Krenko', scryfallId: 'abc' },
+      { name: 'x'.repeat(MAX_COMMANDER_NAME_LENGTH) },
+    ]);
+  });
+
+  it.each([
+    [['Krenko'], false, [{ name: 'Krenko' }]],
+    [[' '], false, []],
+    [[], false, []],
+    [['Thrasios', 'Tymna'], false, [{ name: 'Thrasios' }]],
+    [['Thrasios', 'Tymna'], true, [{ name: 'Thrasios' }, { name: 'Tymna' }]],
+    [['Thrasios'], true, [{ name: 'Thrasios' }, { name: '' }]],
+    [['', ''], true, [{ name: '' }, { name: '' }]],
+    [[], true, [{ name: '' }, { name: '' }]],
+  ])('commandersFromForm(%j, partner %s)', (names, partner, expected) => {
+    expect(commandersFromForm(names, partner)).toEqual(expected);
+  });
+
+  it('setupDrafts passes commanders on, and leaves them out when there are none', () => {
+    const drafts = setupDrafts({
+      startingLife: 40,
+      seats: [
+        { name: 'A', color: 'red', commanders: [{ name: ' Krenko ' }] },
+        { name: 'B', color: 'sky', commanders: [] },
+        { name: 'C', color: 'green', commanders: [{ name: 'Thrasios' }, { name: 'Tymna' }] },
+      ],
+    });
+    expect(drafts[1]?.payload).toEqual({
+      seat: 1,
+      name: 'A',
+      color: 'red',
+      commanders: [{ name: 'Krenko' }],
+    });
+    expect(drafts[2]?.payload).toEqual({ seat: 2, name: 'B', color: 'sky' });
+    const { state } = play(drafts);
+    expect(state.seats.map((s) => s.commanders.map((c) => c.name))).toEqual([
+      ['Krenko'],
+      [],
+      ['Thrasios', 'Tymna'],
     ]);
   });
 });

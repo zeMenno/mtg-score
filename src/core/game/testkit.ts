@@ -3,8 +3,14 @@
  */
 import { appendLocal, type EventDraft } from './log';
 import { setupDrafts, type GameSetup } from './setup';
-import { initialState, type GameState } from './state';
-import { SEAT_COLOR_IDS, TABLE_ACTOR, type GameEvent, type SeatId } from './types';
+import { getSeat, initialState, type GameState, type SeatState } from './state';
+import {
+  SEAT_COLOR_IDS,
+  TABLE_ACTOR,
+  type CommanderRef,
+  type GameEvent,
+  type SeatId,
+} from './types';
 
 export type Played = { state: GameState; events: GameEvent[] };
 
@@ -25,19 +31,46 @@ export function empty(): Played {
   return { state: initialState(), events: [] };
 }
 
-export function setupFor(seatCount: number, startingLife = 40): GameSetup {
+/**
+ * A setup with `seatCount` seats. `commanders[i]` (if given) are seat i+1's commanders, e.g.
+ * `[[], [{ name: 'Thrasios' }, { name: 'Tymna' }]]` gives seat 2 partners.
+ */
+export function setupFor(
+  seatCount: number,
+  startingLife = 40,
+  commanders: readonly (readonly CommanderRef[])[] = [],
+): GameSetup {
   return {
     startingLife,
     seats: Array.from({ length: seatCount }, (_, i) => ({
       name: `P${i + 1}`,
       color: SEAT_COLOR_IDS[i % SEAT_COLOR_IDS.length] as (typeof SEAT_COLOR_IDS)[number],
+      ...(commanders[i] === undefined ? {} : { commanders: commanders[i] }),
     })),
   };
 }
 
 /** A started game with `seatCount` seats. */
-export function startedGame(seatCount = 4, startingLife = 40): Played {
-  return play(setupDrafts(setupFor(seatCount, startingLife)));
+export function startedGame(
+  seatCount = 4,
+  startingLife = 40,
+  commanders: readonly (readonly CommanderRef[])[] = [],
+): Played {
+  return play(setupDrafts(setupFor(seatCount, startingLife, commanders)));
+}
+
+/** Two commanders (partners) for a seat. */
+export const PARTNERS: readonly CommanderRef[] = [{ name: 'Thrasios' }, { name: 'Tymna' }];
+
+export function seatOf(state: GameState, seat: SeatId): SeatState {
+  const found = getSeat(state, seat);
+  if (found === undefined) throw new Error(`no seat ${seat}`);
+  return found;
+}
+
+/** The id of the newest event. */
+export function lastId(game: Played): string {
+  return game.events.at(-1)?.id as string;
 }
 
 export function lifeDraft(seat: SeatId, delta: number): EventDraft {
