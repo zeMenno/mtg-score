@@ -73,7 +73,8 @@ Enforcement, two independent layers:
 - Production URL: `https://zemenno.github.io/mtg-score/`; Vite `base` is `/mtg-score/` (also in
   dev and preview so every environment matches). Internal URLs always go through
   `import.meta.env.BASE_URL` — in the router that is `BASE_URL` / `toHref()`.
-- `src/ui/router`: a ~100-line History-API router. Routes: `/` (home), `/game`, `/settings`,
+- `src/ui/router`: a ~100-line History-API router. Routes: `/` (home), `/new` (game setup),
+  `/game` (the board; redirects to `/new` when there is no game), `/settings`,
   `/r/:room` (exactly 6 digits; `?display` = TV view), everything else → not-found screen.
   `matchRoute` / `pathFor` / `toHref` are pure and unit-tested; `navigate(path, {replace})`,
   `<Link to>` and `useRoute()` wrap them.
@@ -115,6 +116,33 @@ Enforcement, two independent layers:
 
 Access goes through `src/data/prefs.ts` (never throws when storage is unavailable). Games,
 roster, decks and stats go to IndexedDB (Dexie) from P1.
+
+## Game state, persistence and the store (P1)
+
+```
+UI input ──► store action ──► EventDraft ──► core appendLocal (stamp id/at/turn/seq, reducer)
+                                                   │
+                     Zustand `useGame` ◄── state ──┤
+                                                   └──► data/games.appendEvents (IndexedDB, queued)
+```
+
+- **Core** (`src/core/game`): `types.ts` (event union, every spec type; P1 implements
+  created/configured/started/life/reverted/ended, the rest are rejected as `unsupported`),
+  `reducer.ts` (`applyEvent`, `checkEvent` → `RejectionCode`), `log.ts` (`prepareEvent` →
+  `sequenceEvent` for host-sequenced rooms, `appendLocal` for single-device), `replay.ts`
+  (`replay`, `replayFrom`, `restore`, snapshots every 50), `undo.ts`, `history.ts`, `setup.ts`.
+  `src/core/input` (batching, hold/swipe/wheel math) and `src/core/table/layout.ts` (preset
+  layouts, rotation, editor geometry) are pure too.
+- **Undo** is `event/reverted`. Each remembered (revertible) event has a `blockers` count of active
+  reverts targeting it; its effect is applied iff the count is 0. Reverting a revert is a redo.
+- **IndexedDB** (`src/data/db.ts`, database `mtg-score`, schema v2): `games` (record per game incl.
+  the device-local seat `arrangement`), `events` (`[gameId+seq]`, never overwritten), `snapshots`
+  (newest 2 per game), `roster`, `meta` (`currentGameId`). Schema versions are append-only with an
+  upgrade function and a test (`db.test.ts`).
+- **Store** (`src/store/game.ts`): `useGame` holds the log, the derived `game` state and the
+  pending life input; writes go through one promise queue so they land in order. `savedSeq` /
+  `writing` (rendered as `data-saved-seq` / `data-writing` on `game-screen`) tell tests and UI
+  when everything is on disk.
 
 ## i18n
 

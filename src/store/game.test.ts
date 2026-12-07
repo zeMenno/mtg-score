@@ -153,6 +153,9 @@ describe('starting a game', () => {
     expect(old?.state.seats[0]?.life).toBe(37);
     expect(store.getState().game.seats).toHaveLength(4);
     expect(store.getState().pending).toEqual([]);
+    // The old game's (higher) seq must not count as saved for the new game.
+    await store.getState().whenSaved();
+    expect(store.getState().savedSeq).toBe(store.getState().game.seq);
   });
 
   it('does not touch a finished game', async () => {
@@ -346,7 +349,9 @@ describe('persistence', () => {
     const arrangement = presetLayout(2, 500, 900).seats.map((s) => ({ ...s, rotation: 45 }));
     store.getState().setArrangement(arrangement);
     expect(store.getState().arrangement).toEqual(arrangement);
+    expect(store.getState().writing).toBe(1);
     await store.getState().whenSaved();
+    expect(store.getState().writing).toBe(0);
     expect((await loadGame(db, store.getState().gameId as string))?.record.arrangement).toEqual(
       arrangement,
     );

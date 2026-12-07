@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VISION, deltaE2000, simulatedLab } from '../../../test/helpers/cvd';
 import { contrastRatio } from './color';
+import { MAX_SEATS as CORE_MAX_SEATS, SEAT_COLOR_IDS } from '../../core/game/types';
 import { MAX_SEATS, SEAT_COLORS, seatColorVar } from './seats';
 
 // Read from disk: Vitest stubs CSS imports (even ?raw) by default.
@@ -105,5 +106,12 @@ describe('theme tokens', () => {
 
   it('defines a tap target of at least 44px', () => {
     expect(theme['spacing-tap']).toBe('2.75rem');
+  });
+});
+
+describe('seat colours and the core model', () => {
+  it('use the same ids, in the same order, as the persisted SeatColorId', () => {
+    expect(SEAT_COLORS.map((c) => c.id)).toEqual([...SEAT_COLOR_IDS]);
+    expect(MAX_SEATS).toBe(CORE_MAX_SEATS);
   });
 });

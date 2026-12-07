@@ -47,9 +47,13 @@ test.describe('home screen', () => {
     }
   });
 
-  test('"New game" opens the game route', async ({ page }) => {
+  test('"New game" opens the setup, and starting goes to the game route', async ({ page }) => {
     await page.goto(app());
     await page.getByTestId('home-new-game').click();
+    await expect(page).toHaveURL(app('new'));
+    await expect(page.getByTestId('setup-screen')).toBeVisible();
+    await expect(page).toHaveTitle('New game · MTG Score');
+    await page.getByTestId('setup-start').click();
     await expect(page).toHaveURL(app('game'));
     await expect(page.getByTestId('game-screen')).toBeVisible();
     await expect(page).toHaveTitle('Game · MTG Score');
@@ -91,7 +95,8 @@ test.describe('home screen', () => {
     for (const [nav, screen] of [
       ['nav-settings', 'settings-screen'],
       ['nav-home', 'home-screen'],
-      ['home-new-game', 'game-screen'],
+      ['home-new-game', 'setup-screen'],
+      ['setup-start', 'game-screen'],
     ] as const) {
       await page.getByTestId(nav).click();
       await expect(page.getByTestId(screen)).toBeVisible();

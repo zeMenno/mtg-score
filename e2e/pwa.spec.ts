@@ -1,4 +1,5 @@
 import { app, BASE, expect, test, waitForServiceWorker } from './fixtures';
+import { waitCommitted, waitSaved } from './game';
 
 /** Width/height from a PNG's IHDR chunk. */
 function pngSize(data: Buffer) {
@@ -129,6 +130,15 @@ test.describe('offline after the first load', () => {
     await context.setOffline(true);
     const tab = await context.newPage();
     await tab.goto(app('game'));
+    // No game yet: /game sends you to the setup. A whole game works offline.
+    await expect(tab.getByTestId('setup-screen')).toBeVisible();
+    await tab.getByTestId('setup-start').click();
     await expect(tab.getByTestId('game-screen')).toBeVisible();
+    await tab.getByTestId('seat-1-minus').click();
+    await expect(tab.getByTestId('seat-1-life')).toHaveText('39');
+    await waitCommitted(tab);
+    await waitSaved(tab);
+    await tab.reload();
+    await expect(tab.getByTestId('seat-1-life')).toHaveText('39');
   });
 });

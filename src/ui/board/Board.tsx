@@ -45,6 +45,7 @@ export function Board() {
   const seq = useGame((s) => s.game.seq);
   const savedSeq = useGame((s) => s.savedSeq);
   const saveError = useGame((s) => s.saveError);
+  const writing = useGame((s) => s.writing);
   const recovered = useGame((s) => s.recovered);
   const undoable = useGame(canUndo);
   const adjustLife = useGame((s) => s.adjustLife);
@@ -134,7 +135,8 @@ export function Board() {
           moveSeat(p, (dx * step * width) / 100, (dy * step * height) / 100, width, height),
         );
       } else {
-        const turn = (dir[0] + dir[1]) * step * 5;
+        // 5° per press, 15° with Shift.
+        const turn = (dir[0] + dir[1]) * (e.shiftKey ? 15 : 5);
         updateDraft(placement.seat, (p) => rotateSeat(p, p.rotation + turn));
       }
     },
@@ -152,6 +154,7 @@ export function Board() {
       data-phase={game.phase}
       data-seq={seq}
       data-saved-seq={savedSeq}
+      data-writing={writing}
       data-editing={editing}
     >
       <h1 id="main-heading" tabIndex={-1} className="sr-only" data-testid="screen-title">

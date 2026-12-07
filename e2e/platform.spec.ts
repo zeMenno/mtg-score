@@ -10,13 +10,17 @@ declare global {
 }
 
 /**
- * Opens the game screen through the home screen. (A first-visit deep link is served by 404.html,
- * which Chromium logs as a failed resource; console-error tests must avoid that.)
+ * Starts a game through the home and setup screens and opens the board menu, where the wake lock
+ * status is shown. (A first-visit deep link is served by 404.html, which Chromium logs as a
+ * failed resource; console-error tests must avoid that.)
  */
 async function openGameFromHome(page: Page) {
   await page.goto(app());
   await page.getByTestId('home-new-game').click();
+  await page.getByTestId('setup-start').click();
   await expect(page.getByTestId('game-screen')).toBeVisible();
+  await page.getByTestId('game-menu').click();
+  await expect(page.getByTestId('game-menu-panel')).toBeVisible();
 }
 
 /**
@@ -75,7 +79,7 @@ const wakeLockStats = (page: Page) => page.evaluate(() => ({ ...window.__wakeLoc
 test.describe('wake lock', () => {
   test('requests a screen lock on the game screen', async ({ page }) => {
     await stubWakeLock(page);
-    await page.goto(app('game'));
+    await openGameFromHome(page);
     const status = page.getByTestId('wakelock-status');
     await expect(status).toHaveAttribute('data-state', 'active');
     await expect(status).toHaveText('Screen stays on');
@@ -84,7 +88,7 @@ test.describe('wake lock', () => {
 
   test('re-requests the lock when the page becomes visible again', async ({ page }) => {
     await stubWakeLock(page);
-    await page.goto(app('game'));
+    await openGameFromHome(page);
     const status = page.getByTestId('wakelock-status');
     await expect(status).toHaveAttribute('data-state', 'active');
 
@@ -105,7 +109,7 @@ test.describe('wake lock', () => {
 
   test('releases the lock when leaving the game screen', async ({ page }) => {
     await stubWakeLock(page);
-    await page.goto(app('game'));
+    await openGameFromHome(page);
     await expect(page.getByTestId('wakelock-status')).toHaveAttribute('data-state', 'active');
     await page.getByTestId('nav-home').click();
     await expect(page.getByTestId('home-screen')).toBeVisible();
@@ -120,7 +124,24 @@ test.describe('wake lock', () => {
     await page.goto(app());
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-screen')).toBeVisible();
+    // Not on the setup screen either.
+    await page.getByTestId('nav-home').click();
+    await page.getByTestId('home-new-game').click();
+    await expect(page.getByTestId('setup-screen')).toBeVisible();
     expect((await wakeLockStats(page)).requests).toBe(0);
+  });
+
+  test('releases the lock when the game ends and takes it again when reopened', async ({
+    page,
+  }) => {
+    await stubWakeLock(page);
+    await openGameFromHome(page);
+    await expect(page.getByTestId('wakelock-status')).toHaveAttribute('data-state', 'active');
+    await page.getByTestId('menu-end-game').click();
+    await page.getByTestId('end-confirm').click();
+    await expect.poll(async () => (await wakeLockStats(page)).releases).toBe(1);
+    await page.getByTestId('game-over-reopen').click();
+    await expect.poll(async () => (await wakeLockStats(page)).requests).toBe(2);
   });
 
   test('fails gracefully when the API is missing', async ({ page, consoleLog }) => {
@@ -176,10 +197,13 @@ test.describe('fullscreen', () => {
   });
 
   test('the toggle is available on every screen', async ({ page }) => {
-    for (const path of ['', 'game', 'settings', 'r/123456']) {
+    for (const path of ['', 'new', 'settings', 'r/123456']) {
       await page.goto(app(path));
       await expect(page.getByTestId('fullscreen-toggle')).toBeVisible();
     }
+    // On the board it lives in the game menu.
+    await openGameFromHome(page);
+    await expect(page.getByTestId('fullscreen-toggle')).toBeVisible();
   });
 
   test('is hidden where the Fullscreen API is unavailable (iPhone Safari)', async ({ page }) => {

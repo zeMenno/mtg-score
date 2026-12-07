@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupFor } from '../core/game/testkit';
@@ -211,5 +211,32 @@ describe('settings', () => {
     expect(
       within(screen.getByTestId('app-version')).getByText('Version 0.0.0-test'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('game flow', () => {
+  it('sets up a game, batches taps into one change and undoes it', async () => {
+    renderAt('/new');
+    fireEvent.click(screen.getByTestId('setup-count-2'));
+    fireEvent.click(screen.getByTestId('setup-life-20'));
+    fireEvent.change(screen.getByTestId('setup-seat-1-name'), { target: { value: 'Anna' } });
+    fireEvent.click(screen.getByTestId('setup-start'));
+    expect(await screen.findByTestId('game-screen')).toBeInTheDocument();
+    expect(screen.getByTestId('seat-1-name')).toHaveTextContent('Anna');
+    const minus = screen.getByTestId('seat-1-minus');
+    // Keyboard activation (click with detail 0) is one tap each.
+    fireEvent.click(minus, { detail: 0 });
+    fireEvent.click(minus, { detail: 0 });
+    expect(screen.getByTestId('seat-1-life')).toHaveTextContent('18');
+    expect(screen.getByTestId('seat-1-pending')).toHaveTextContent('\u22122');
+    // Real timers: fake-indexeddb runs on them. The batch commits after the 1.2 s pause.
+    await waitFor(() => expect(screen.queryByTestId('seat-1-pending')).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
+    expect(useGame.getState().events.filter((e) => e.type === 'life/changed')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('game-undo'));
+    expect(screen.getByTestId('seat-1-life')).toHaveTextContent('20');
+    expect(screen.getByTestId('game-undo')).toBeDisabled();
+    await useGame.getState().whenSaved();
   });
 });

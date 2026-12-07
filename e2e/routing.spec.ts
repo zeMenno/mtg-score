@@ -24,7 +24,9 @@ test.describe('routing and the GitHub Pages 404 fallback (online, first visit)',
 
   for (const [path, testId] of [
     ['settings', 'settings-screen'],
-    ['game', 'game-screen'],
+    ['new', 'setup-screen'],
+    // Without a game in progress /game sends you to the setup (see persistence.spec.ts).
+    ['game', 'setup-screen'],
   ] as const) {
     test(`deep link /${path} routes to its screen`, async ({ page }) => {
       await page.goto(app(path));

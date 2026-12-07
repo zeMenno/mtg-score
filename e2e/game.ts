@@ -54,14 +54,15 @@ export async function waitCommitted(page: Page): Promise<void> {
   await expect(page.locator('[data-testid$="-pending"]')).toHaveCount(0);
 }
 
-/** Waits until every committed event is in IndexedDB. */
+/** Waits until every committed event (and the seat arrangement) is in IndexedDB. */
 export async function waitSaved(page: Page): Promise<void> {
   const screen = page.getByTestId('game-screen');
   await expect
     .poll(async () => {
       const seq = await screen.getAttribute('data-seq');
       const saved = await screen.getAttribute('data-saved-seq');
-      return seq !== null && seq === saved;
+      const writing = await screen.getAttribute('data-writing');
+      return seq !== null && seq === saved && writing === '0';
     })
     .toBe(true);
 }

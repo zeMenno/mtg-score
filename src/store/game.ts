@@ -54,6 +54,8 @@ export type GameStore = {
   /** Seq of the newest event known to be in IndexedDB. */
   savedSeq: number;
   saveError: boolean;
+  /** Writes queued or running (0 = everything is in IndexedDB). */
+  writing: number;
   /** The stored log was damaged and cut at the last valid event. */
   recovered: boolean;
 
@@ -92,11 +94,16 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
     let queue: Promise<void> = Promise.resolve();
     let loading: Promise<void> | null = null;
 
-    const persist = (write: () => Promise<void>, seq: number) => {
-      queue = queue.then(write).then(
-        () => set((s) => ({ savedSeq: Math.max(s.savedSeq, seq) })),
-        () => set({ saveError: true }),
-      );
+    /** Queues a write; `seq` of game `gameId` counts as saved once it finishes. */
+    const persist = (write: () => Promise<void>, gameId: string, seq: number) => {
+      set((s) => ({ writing: s.writing + 1 }));
+      queue = queue
+        .then(write)
+        .then(
+          () => set((s) => (s.gameId === gameId ? { savedSeq: Math.max(s.savedSeq, seq) } : {})),
+          () => set((s) => (s.gameId === gameId ? { saveError: true } : {})),
+        )
+        .finally(() => set((s) => ({ writing: s.writing - 1 })));
     };
 
     const stopTimer = (seat: SeatId) => {
@@ -128,7 +135,11 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
       }
       set({ game: state, events: [...events, ...added] });
       const at = deps.now();
-      persist(() => appendEvents(deps.db(), gameId, added, state, snapshots, at), state.seq);
+      persist(
+        () => appendEvents(deps.db(), gameId, added, state, snapshots, at),
+        gameId,
+        state.seq,
+      );
       return true;
     };
 
@@ -189,6 +200,7 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
 
     return {
       status: 'idle',
+      writing: 0,
       ...EMPTY,
 
       load,
@@ -213,10 +225,14 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
           s.rosterId === undefined ? [] : [s.rosterId],
         );
         const created = state;
-        persist(async () => {
-          await createGame(deps.db(), events, created, at);
-          await touchFriends(deps.db(), rosterIds, at);
-        }, state.seq);
+        persist(
+          async () => {
+            await createGame(deps.db(), events, created, at);
+            await touchFriends(deps.db(), rosterIds, at);
+          },
+          created.gameId as string,
+          state.seq,
+        );
         await queue;
       },
 
@@ -268,7 +284,7 @@ export function createGameStore(deps: GameStoreDeps): UseBoundStore<StoreApi<Gam
         const { gameId, game } = get();
         if (gameId === null) return;
         set({ arrangement });
-        persist(() => saveArrangement(deps.db(), gameId, arrangement), game.seq);
+        persist(() => saveArrangement(deps.db(), gameId, arrangement), gameId, game.seq);
       },
 
       whenSaved: () => queue,

@@ -51,6 +51,7 @@ describe('matchRoute', () => {
     ['/mtg-score/', '', { name: 'home' }],
     ['/mtg-score', '', { name: 'home' }],
     ['/mtg-score/index.html', '', { name: 'home' }],
+    ['/mtg-score/new', '', { name: 'new' }],
     ['/mtg-score/game', '', { name: 'game' }],
     ['/mtg-score/game/', '', { name: 'game' }],
     ['/mtg-score/settings', '', { name: 'settings' }],
@@ -86,6 +87,7 @@ describe('pathFor', () => {
   it('builds paths that match back to the same route', () => {
     const routes: Exclude<Route, { name: 'notFound' }>[] = [
       { name: 'home' },
+      { name: 'new' },
       { name: 'game' },
       { name: 'settings' },
       { name: 'room', room: '654321', display: false },

@@ -15,6 +15,18 @@ describe('PwaToast', () => {
     vi.useRealTimers();
   });
 
+  it('quiet (on the board) hides the offline note but not the update prompt', () => {
+    render(<PwaToast quiet />);
+    act(() => {
+      usePwaStore.setState({ offlineReady: true });
+    });
+    expect(screen.queryByTestId('pwa-offline-ready-toast')).not.toBeInTheDocument();
+    act(() => {
+      usePwaStore.setState({ needRefresh: true });
+    });
+    expect(screen.getByTestId('pwa-update-toast')).toBeInTheDocument();
+  });
+
   it('renders nothing normally', () => {
     const { container } = render(<PwaToast />);
     expect(container).toBeEmptyDOMElement();
