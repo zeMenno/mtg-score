@@ -1,0 +1,11 @@
+dist
+dev-dist
+coverage
+playwright-report
+test-results
+package-lock.json
+public/icons
+*.png
+*.ico
+docs/SPEC.md
+docs/PHASES.md

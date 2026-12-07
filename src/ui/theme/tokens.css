@@ -1,0 +1,60 @@
+/*
+ * Design tokens (Tailwind v4 theme variables). Every token is also a CSS custom property, so
+ * seat themes and the OLED theme can override them at runtime without CSS-in-JS.
+ *
+ * Utilities: bg-canvas, bg-surface, bg-raised, border-line, text-ink, text-ink-muted, bg-accent,
+ * text-accent-ink, text-danger/warning/success, bg-seat-1 … bg-seat-8, text-life, text-display,
+ * text-title, text-seat, min-h-tap, min-w-tap, rounded-seat.
+ */
+@theme {
+  /* Surfaces (dark theme = default) */
+  --color-canvas: #0b0d12;
+  --color-surface: #161a22;
+  --color-raised: #202633;
+  --color-line: #2e3646;
+  --color-ink: #f3f5f9;
+  --color-ink-muted: #a6afc0;
+  --color-accent: #7aa2ff;
+  --color-accent-ink: #0b0d12;
+  --color-danger: #ff5a5f;
+  --color-warning: #ffb547;
+  --color-success: #3ddc84;
+
+  /* Seat identity colours — keep in sync with src/ui/theme/seats.ts */
+  --color-seat-1: #ff144f;
+  --color-seat-2: #52ceff;
+  --color-seat-3: #fff170;
+  --color-seat-4: #a570ff;
+  --color-seat-5: #2bab7e;
+  --color-seat-6: #f59b00;
+  --color-seat-7: #f500b8;
+  --color-seat-8: #d5d7dd;
+
+  /* Type: system fonts; sizes scale with the viewport so totals read across a table. */
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --text-life: clamp(4.5rem, 24vmin, 16rem);
+  --text-life--line-height: 1;
+  --text-life--font-weight: 800;
+  --text-life-sm: clamp(2.5rem, 12vmin, 7rem);
+  --text-life-sm--line-height: 1;
+  --text-life-sm--font-weight: 800;
+  --text-display: clamp(2.25rem, 9vmin, 4.5rem);
+  --text-display--line-height: 1.05;
+  --text-title: clamp(1.5rem, 4.5vmin, 2.25rem);
+  --text-title--line-height: 1.15;
+  --text-seat: clamp(1.125rem, 3.5vmin, 1.75rem);
+  --text-seat--line-height: 1.2;
+
+  /* Touch: 44px minimum targets */
+  --spacing-tap: 2.75rem;
+  --radius-seat: 1.5rem;
+}
+
+/* OLED: true black to save power on OLED screens during long games. */
+:root[data-theme='oled'] {
+  --color-canvas: #000000;
+  --color-surface: #0a0a0c;
+  --color-raised: #15161a;
+  --color-line: #26282f;
+}

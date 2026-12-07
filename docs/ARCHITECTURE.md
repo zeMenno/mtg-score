@@ -1,0 +1,149 @@
+# Architecture
+
+How the code is organised and which rules keep it that way. Product behaviour lives in
+[SPEC.md](./SPEC.md); phase scope in [PHASES.md](./PHASES.md).
+
+## Layers and the dependency rule
+
+```
+          ┌─────────────────────────────────────────────┐
+          │ src/ui      React screens, components, hooks │
+          │             platform helpers (PWA, wake lock,│
+          │             fullscreen, install), router     │
+          └───────┬─────────────┬───────────────┬────────┘
+                  │             │               │
+          ┌───────▼──────┐ ┌────▼─────┐  ┌──────▼──────┐
+          │ src/store    │ │ src/i18n │  │ src/net     │  Trystero transport, room protocol
+          │ Zustand      │ │ t(), en/ │  │ src/data    │  Dexie, prefs, Scryfall client
+          └───────┬──────┘ │ nl.json  │  └──────┬──────┘
+                  │        └──────────┘         │
+          ┌───────▼─────────────────────────────▼──────┐
+          │ src/core   pure TypeScript domain          │
+          │            events, reducer, rules, ids …    │
+          └─────────────────────────────────────────────┘
+```
+
+Arrows point at what a layer may import. `src/core` imports nothing but other `src/core` files.
+
+| Folder      | Contains                                                                                             | May import                            |
+| ----------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `src/core`  | Event types, reducer, rules engine, danger levels, bracket logic, stats math, ids (`ids/ulid.ts`)    | only `src/core`                       |
+| `src/store` | Zustand stores fed by the core reducer; device settings (`settings.ts`)                              | core, data, net (types), i18n (types) |
+| `src/data`  | Dexie database and repositories (P1+), localStorage prefs (`prefs.ts`), Scryfall client (P5)         | core                                  |
+| `src/net`   | Transport interface + Trystero implementation, room protocol (P3); relay list handling (`relays.ts`) | core                                  |
+| `src/i18n`  | `translate.ts` (pure), `en.json`, `nl.json`, `useT()`                                                | store                                 |
+| `src/ui`    | Screens, components, hooks, router, platform helpers, theme tokens                                   | everything above                      |
+
+## The `src/core` boundary
+
+`src/core` is the part that must never be wrong: state is always derived from the event log by
+pure functions, so it can be unit-tested and property-tested exhaustively and replayed identically
+on every device in a room.
+
+Rules:
+
+1. **No framework, IO or browser imports.** Not React, Zustand, Dexie, Motion, Trystero, the QR
+   encoder, `virtual:*` modules or Node built-ins. Not `ui/`, `net/`, `data/`, `store/` or `i18n/`.
+2. **No browser or IO globals**: `window`, `document`, `navigator`, `localStorage`,
+   `sessionStorage`, `indexedDB`, `location`, `history`, `fetch`, `WebSocket`,
+   `RTCPeerConnection`, `self`, `globalThis`, `crypto`, `performance`, timers,
+   `requestAnimationFrame`, `process`.
+3. **Deterministic**: no `Date.now()` and no `Math.random()`. Time comes in on events (`at`), and
+   randomness is passed in as a `RandomSource` (`() => number` in `[0, 1)`). Example:
+   `ulid(Date.now(), Math.random)` is called **outside** core; core only offers
+   `ulid(time, random)` and `monotonicUlid(random)`.
+4. Test files inside core may also import `vitest` and `fast-check`.
+
+Enforcement, two independent layers:
+
+- **ESLint** (`eslint.config.js`): `no-restricted-imports`, `no-restricted-globals` and
+  `no-restricted-properties` on `src/core/**`.
+- **A scanning unit test** (`test/architecture/core-purity.test.ts` + `scanCore.ts`): parses every
+  file in `src/core` with the TypeScript compiler and fails on any import that is not a relative
+  path inside `src/core` (allowlist, so a new package is blocked by default), on references to the
+  globals above that are not local declarations (a parameter called `history` is fine), and on
+  `Date.now` / `Math.random`. The scanner has its own tests proving it catches each case.
+- **Coverage gate**: `npm test` fails unless `src/core/**` has 100 % statements, branches,
+  functions and lines (Vitest + v8).
+- Core unit tests run in the Vitest `node` project (no DOM), so an accidental browser global
+  would also fail at runtime.
+
+## Routing and the base path
+
+- Production URL: `https://zemenno.github.io/mtg-score/`; Vite `base` is `/mtg-score/` (also in
+  dev and preview so every environment matches). Internal URLs always go through
+  `import.meta.env.BASE_URL` — in the router that is `BASE_URL` / `toHref()`.
+- `src/ui/router`: a ~100-line History-API router. Routes: `/` (home), `/game`, `/settings`,
+  `/r/:room` (exactly 6 digits; `?display` = TV view), everything else → not-found screen.
+  `matchRoute` / `pathFor` / `toHref` are pure and unit-tested; `navigate(path, {replace})`,
+  `<Link to>` and `useRoute()` wrap them.
+- Deep links on a first visit: GitHub Pages answers unknown paths with `404.html` (status 404).
+  The build copies `index.html` to `dist/404.html` (`vite-plugins/ghPages.ts`), so the app boots
+  and routes client-side. After the first visit the service worker serves `index.html` for every
+  navigation (Workbox `NavigationRoute`), online or offline, with status 200.
+- `vite preview` mimics GitHub Pages (`ghPagesPreview` plugin): exact file → `.html` →
+  directory `index.html` → directory redirect → `404.html` with status 404, and `/mtg-score` →
+  301 `/mtg-score/`. E2E tests run against this, so the first-visit path is tested as deployed.
+
+## PWA
+
+- `vite-plugin-pwa` in `generateSW` mode, `registerType: 'prompt'`. The first install calls
+  `clients.claim()`, so the page is controlled (and offline-capable) right after the first load.
+  Later versions wait; `PwaToast` offers "Update" (never reloads a running game by itself).
+- Precache: all JS, CSS, HTML (except `404.html`), icons and the manifest. Runtime caching for
+  Scryfall images is added in P5.
+- Manifest: `vite-plugins/manifest.ts` (name, start_url/scope/id = base, standalone, dark theme,
+  icons 192/512/maskable 512). Icons are rendered from code by `npm run icons`
+  (`scripts/generate-icons.mjs`, sharp) and committed under `public/`.
+- Install: `listenForInstallPrompt(window)` runs in `main.tsx` before React renders and stores
+  `beforeinstallprompt`; `useInstall()` drives the "Install app" button and the iOS
+  "Share → Add to Home Screen" hint (hidden when standalone or dismissed).
+- Wake Lock: `createWakeLock({navigator, document})` (framework-free) + `useWakeLock(enabled)`.
+  Re-acquires on `visibilitychange` → visible while wanted; missing API / refusal → state
+  `unsupported` / `error`, never an exception.
+- Fullscreen: `toggleFullscreen()` / `useFullscreen()`; the toggle hides where the API is missing
+  (iPhone Safari).
+
+## Settings and storage
+
+| localStorage key            | Values                                                        | Used by                     |
+| --------------------------- | ------------------------------------------------------------- | --------------------------- |
+| `mtgscore.lang`             | `en` \| `nl` (absent = automatic from the browser)            | i18n                        |
+| `mtgscore.theme`            | `dark` \| `oled`                                              | `<html data-theme>`         |
+| `mtgscore.relays`           | JSON array of `ws://`/`wss://` URLs (absent = default relays) | P3 signalling; e2e seeds it |
+| `mtgscore.iosHintDismissed` | `1`                                                           | install hint                |
+
+Access goes through `src/data/prefs.ts` (never throws when storage is unavailable). Games,
+roster, decks and stats go to IndexedDB (Dexie) from P1.
+
+## i18n
+
+`t(key, params)` from `useT()`. Flat keys (`area.name`), `{param}` interpolation, CLDR plurals via
+`key_one` / `key_other` + `count`. `MessageKey` is derived from `en.json`, so an unknown key is a
+type error. Missing NL strings fall back to English. A unit test keeps `nl.json` in sync with
+`en.json` (same keys, same placeholders, nothing empty). Never hard-code user-visible text.
+
+## Design tokens
+
+`src/ui/theme/tokens.css` (Tailwind v4 `@theme`): surfaces (`canvas`, `surface`, `raised`,
+`line`), text (`ink`, `ink-muted`), `accent`, status colours, 8 seat colours, a viewport-scaled
+type scale for reading across a table (`text-life`, `text-life-sm`, `text-display`, `text-title`,
+`text-seat`), `spacing-tap` (44 px) and `radius-seat`. The OLED theme overrides the surfaces with
+true black via `:root[data-theme='oled']`.
+
+Seat colours (`src/ui/theme/seats.ts`, mirrored in CSS and checked by a test) are chosen so every
+pair stays apart (CIEDE2000 ≥ 12) under normal vision and simulated protanopia, deuteranopia and
+tritanopia, with ≥ 4.5:1 contrast on the dark surfaces; each seat also has a shape so colour is
+never the only cue.
+
+## Testing
+
+| Kind                         | Where                                  | Runner                                                                                                                                                      |
+| ---------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core unit + property tests   | `src/core/**/*.test.ts`                | Vitest `node` project, 100 % coverage gate                                                                                                                  |
+| Architecture / build / icons | `test/**`, `vite-plugins/**/*.test.ts` | Vitest `node` project                                                                                                                                       |
+| UI, hooks, stores, i18n      | `src/**/*.test.tsx?` outside core      | Vitest `dom` project (jsdom, Testing Library)                                                                                                               |
+| End-to-end                   | `e2e/*.spec.ts`                        | Playwright, Chromium, projects `phone` (Pixel 7) and `desktop`, against `vite preview` of the production build on port 4173 with the service worker enabled |
+
+`e2e/fixtures.ts` provides `test` (fails on any uncaught page error), `app(path)`,
+`expectNoConsoleErrors` and `waitForServiceWorker`.
