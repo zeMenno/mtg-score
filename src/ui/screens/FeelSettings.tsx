@@ -58,7 +58,7 @@ function DangerSettings() {
         const label = (key: 'life' | 'commander' | 'poison') =>
           `${t(`settings.danger.${level}`)}: ${t(`settings.danger.${key}`)}`;
         return (
-          <fieldset key={level} className="flex flex-col gap-2">
+          <fieldset key={level} className="flex min-w-0 flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold">{t(`settings.danger.${level}`)}</legend>
             <Stepper
               label={t('settings.danger.life')}

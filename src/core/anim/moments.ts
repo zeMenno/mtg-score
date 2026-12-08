@@ -15,8 +15,8 @@ export type Moment =
   | { kind: 'defeat'; seat: SeatId; cause: EliminationCause; by: SeatId | null }
   /** Back in the game (undo of a knockout): the defeat played backwards. */
   | { kind: 'revive'; seat: SeatId; cause: EliminationCause }
-  /** The turn moved; `back` when it moved back (undo of a pass); `from` is null at the start. */
-  | { kind: 'turn'; from: SeatId | null; to: SeatId; turn: number; extra: boolean; back: boolean }
+  /** The turn moved; `back` when it moved back (undo of a pass). */
+  | { kind: 'turn'; from: SeatId; to: SeatId; turn: number; extra: boolean; back: boolean }
   | { kind: 'token'; token: 'monarch' | 'initiative'; from: SeatId | null; to: SeatId | null }
   | { kind: 'victory'; winner: SeatId | null; turn: number };
 
@@ -44,8 +44,13 @@ function seatMoments(before: SeatState | undefined, after: SeatState): Moment[] 
   return moments;
 }
 
+/**
+ * The first turn of a game is no handoff (and a host replaces its log when the game starts while
+ * guests receive it live), so only passes after it are moments.
+ */
 function turnMoment(before: GameState, after: GameState): Moment[] {
-  if (after.activeSeat === null || after.turn === before.turn) return [];
+  if (before.activeSeat === null || after.activeSeat === null || after.turn === before.turn)
+    return [];
   const back = after.turn < before.turn;
   return [
     {

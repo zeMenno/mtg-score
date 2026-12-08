@@ -114,6 +114,12 @@ Enforcement, two independent layers:
 | `mtgscore.relays`           | JSON array of `ws://`/`wss://` URLs (absent = default relays) | P3 signalling; e2e seeds it |
 | `mtgscore.iosHintDismissed` | `1`                                                           | install hint                |
 | `mtgscore.autoConfirm`      | `1` (absent = off)                                            | knockout auto-confirm       |
+| `mtgscore.deviceId`         | stable device id (generated once)                             | rooms, host elections       |
+| `mtgscore.playerName`       | the name this device plays under in rooms                     | rooms                       |
+| `mtgscore.calm`             | `1` (absent = off)                                            | Calm mode (P4)              |
+| `mtgscore.sound`            | `1` (absent = off)                                            | sound effects (P4)          |
+| `mtgscore.vibration`        | `0` (absent = on)                                             | vibration (P4)              |
+| `mtgscore.danger`           | JSON danger thresholds (absent = defaults)                    | danger levels (P4)          |
 
 Access goes through `src/data/prefs.ts` (never throws when storage is unavailable). Games,
 roster, decks and stats go to IndexedDB (Dexie) from P1.
@@ -174,6 +180,54 @@ UI input ──► store action ──► EventDraft ──► core appendLocal 
   (`mtgscore.autoConfirm`). `SeatKnockoutPrompt` and `EndGamePrompt` run on
   `useConfirmCountdown`.
 
+## Rooms (P3)
+
+- **Transport** (`src/net/transport.ts`): join/leave/send/onMessage/onPeerJoin/onPeerLeave. The
+  real one is Trystero over Nostr (`trystero.ts`, room `cmdr-<number>`, the number as the
+  password); `MemoryHub` connects transports in memory for tests. The protocol never knows which.
+- **Protocol** (`src/core/room`, pure): `RoomNode` is a state machine driven by method calls and
+  `tick(now)`; it talks out only through `RoomPorts` (send, emit an effect). The host orders every
+  accepted intent (seq), guests show their own intents optimistically until confirmed, catch up
+  from heartbeats, and elect a new host after 6 s of silence (`election.ts`). `RoomView.quietSeq`
+  marks events that arrived all at once (reload, catch-up snapshot, pushed or swapped log), so
+  animations skip them. `testnet.ts` simulates drops, duplicates, delays and kills.
+- **Session and stores**: `RoomSession` (`src/net/session.ts`) wires a node to a transport,
+  timers, online/visibility events and IndexedDB (`src/data/rooms.ts`). `src/store/room.ts`
+  mirrors the node; `src/store/roomGame.ts` puts the room's game behind the `GameStore` interface,
+  so board components work unchanged in rooms (`GameStoreProvider`).
+
+## Animations (P4)
+
+- **Core** (`src/core/anim`, `src/core/rules/danger.ts`, pure and fully covered):
+  - `danger.ts`: levels normal/warning/critical/lethal (lethal = a knockout is being asked),
+    thresholds relative to the starting life and adjustable (`normalizeThresholds`), the
+    heartbeat period (1.5 s at warning, 1 s → 0.5 s through critical) and the sources that glow.
+  - `moments.ts`: what an event visibly did, from the states before and after it (life, commander
+    hit, defeat, revive, turn pass, Monarch/Initiative move, victory). Comparing states makes undo
+    play in reverse for free. A game's first turn is not a moment.
+  - `cursor.ts`: plays each event once per device: only events after the last one passed, only
+    when they are newer than `quietSeq`, and never for a new game id, a swapped or shorter log,
+    or a batch of more than 20 events. The first log a view sees is history.
+  - `schedule.ts`: durations, a seat's newer hit restarts its effect, a revive cancels its defeat,
+    the victory waits for running defeats, shake strength and vibration patterns.
+- **UI** (`src/ui/anim`): `AnimProvider` wraps each game view (board, phone, TV, spectator) and
+  feeds the board store's confirmed log into `createAnimEngine` (cursor + schedule + timers).
+  Components read running animations with `useRunning`. `SeatFxBack` (desaturated art, vignette
+  with the heartbeat as the CSS variable `--heartbeat`, embers) sits under a seat's content and
+  needs an `isolate` parent; `SeatFxFront` (hit flash, slash, defeat per cause or reversed as the
+  revive, the killer's flash, the Calm-mode label) sits on top. `useShake` uses the Web
+  Animations API. `AnimOverlay` draws the victory, token flights and the turn marker between
+  `[data-anim-seat]` elements. One `ParticleCanvas` (in `App`) draws `particles.ts`: at most
+  300, and the loop stops when the field is empty. `anim.css` animates only opacity and
+  transform; `:root[data-calm='true']` (Calm mode or `prefers-reduced-motion`) turns off movement,
+  and `MotionConfig` follows it for the `motion` layout animations (strip and TV grid reflow).
+- **Feedback** (`feedback.ts`): `navigator.vibrate` for the own seat's moments (Android only),
+  synthesized Web Audio sounds (off by default), an optional quiet heartbeat for a phone's own
+  critical seat.
+- **Test seams**: `anim-stats` (hidden; `data-<kind>` = how many moments of that kind played on
+  this device), the canvas's `data-emitted` / `data-running`, `data-danger` on seats, and
+  `<prefix>-danger|hit|slash|defeat|revive-fx|killer|danger-label` per seat.
+
 ## i18n
 
 `t(key, params)` from `useT()`. Flat keys (`area.name`), `{param}` interpolation, CLDR plurals via
@@ -202,6 +256,8 @@ never the only cue.
 | Architecture / build / icons | `test/**`, `vite-plugins/**/*.test.ts` | Vitest `node` project                                                                                                                                       |
 | UI, hooks, stores, i18n      | `src/**/*.test.tsx?` outside core      | Vitest `dom` project (jsdom, Testing Library)                                                                                                               |
 | End-to-end                   | `e2e/*.spec.ts`                        | Playwright, Chromium, projects `phone` (Pixel 7) and `desktop`, against `vite preview` of the production build on port 4173 with the service worker enabled |
+| Multi-device rooms           | `e2e/room-*.spec.ts`                   | Playwright project `rooms`: several browser contexts per test, real WebRTC over a local Nostr relay (`e2e/servers/nostr-relay.mjs`)                         |
+| Visual snapshots             | `e2e/__screenshots__/`                 | `toHaveScreenshot` with text and icons hidden (`e2e/fixtures/snapshot.css`), one baseline per project for all platforms                                     |
 
 `e2e/fixtures.ts` provides `test` (fails on any uncaught page error), `app(path)`,
 `expectNoConsoleErrors` and `waitForServiceWorker`.

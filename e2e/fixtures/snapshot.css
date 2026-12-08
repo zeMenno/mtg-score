@@ -1,0 +1,10 @@
+/* Visual snapshots compare the effect layers only: text, icons and particles differ by platform. */
+* {
+  color: transparent !important;
+  text-shadow: none !important;
+  caret-color: transparent !important;
+}
+svg,
+[data-testid='particles'] {
+  visibility: hidden !important;
+}

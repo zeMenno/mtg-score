@@ -38,6 +38,8 @@ export class TestNet {
   readonly nodes = new Map<DeviceId, RoomNode>();
   readonly notices = new Map<DeviceId, Notice[]>();
   readonly effects = new Map<DeviceId, Effect[]>();
+  /** What a store reading the view on every `change` effect saw: [seq, quietSeq]. */
+  readonly seen = new Map<DeviceId, [number, number][]>();
   /** Messages each node received (after faults), for assertions. */
   readonly received = new Map<DeviceId, RoomMessage[]>();
   private readonly down = new Set<DeviceId>();
@@ -56,12 +58,17 @@ export class TestNet {
     this.down.delete(id);
     this.notices.set(id, []);
     this.effects.set(id, []);
+    this.seen.set(id, []);
     this.received.set(id, []);
     const node = new RoomNode(self, {
       send: (message, to) => this.send(id, message, to),
       emit: (effect) => {
         this.effects.get(id)?.push(effect);
         if (effect.type === 'notice') this.notices.get(id)?.push(effect.notice);
+        if (effect.type === 'change') {
+          const view = (this.nodes.get(id) as RoomNode).view();
+          this.seen.get(id)?.push([view.game.seq, view.quietSeq]);
+        }
       },
       newId: () => `${id}-${String(++this.ids).padStart(6, '0')}`,
       random: this.random,

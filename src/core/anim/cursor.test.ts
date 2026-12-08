@@ -77,8 +77,8 @@ describe('animation cursor', () => {
   it('works from an empty log', () => {
     const cursor = cursorAt(GAME, []);
     expect(cursor.lastId).toBeNull();
-    const r = advance(cursor, GAME, base.events);
-    // The start of the game is live here: the first turn plays.
-    expect(r.moments.map((m) => m.kind)).toEqual(['turn']);
+    const r = advance(cursor, GAME, play([lifeDraft(1, -1)], base).events);
+    // The whole game arrives live (a guest at the start): only real moments play.
+    expect(r.moments.map((m) => m.kind)).toEqual(['life']);
   });
 });

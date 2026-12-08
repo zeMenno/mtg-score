@@ -38,13 +38,11 @@ describe('moments', () => {
     expect(moments(initialState(), created.state)).toEqual([]);
   });
 
-  it('the first turn starts with the game', () => {
+  it('the start of the game is no turn handoff', () => {
     const drafts = setupDrafts(setupFor(2));
     const before = play(drafts.slice(0, -1));
     const started = play(drafts.slice(-1), before);
-    expect(moments(before.state, started.state)).toEqual([
-      { kind: 'turn', from: null, to: 1, turn: 1, extra: false, back: false },
-    ]);
+    expect(moments(before.state, started.state)).toEqual([]);
   });
 
   it('damage and healing', () => {

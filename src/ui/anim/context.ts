@@ -13,7 +13,7 @@ export type AnimContextValue = {
 };
 
 const IDLE: AnimContextValue = {
-  store: createStore<AnimState>()(() => ({ running: [], played: {} })),
+  store: createStore<AnimState>()(() => ({ running: [], played: {}, out: [] })),
   ownSeat: null,
 };
 

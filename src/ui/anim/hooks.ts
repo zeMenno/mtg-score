@@ -1,7 +1,8 @@
 import { useEffect, type RefObject } from 'react';
+import { useStore } from 'zustand';
 import { shakePx } from '../../core/anim/schedule';
 import type { SeatId } from '../../core/game/types';
-import { useRunning } from './context';
+import { useAnimContext, useRunning } from './context';
 import { isCalmNow } from './useCalm';
 
 /** Shakes `ref` when its seat takes damage, scaled to the amount (not in Calm mode). */
@@ -29,4 +30,19 @@ export function useShake(ref: RefObject<HTMLElement | null>, seat: SeatId): void
 /** The seat's defeat animation is playing (views wait with greying out and reflowing). */
 export function useDefeating(seat: SeatId): boolean {
   return useRunning((a) => a.kind === 'defeat' && a.seat === seat).length > 0;
+}
+
+/**
+ * The seat is out in the confirmed log and its defeat has finished playing: a phone switches to
+ * spectator mode only then (not on its own unconfirmed concede, not in the middle of the defeat).
+ */
+export function useSettledOut(seat: SeatId | null): boolean {
+  const { store } = useAnimContext();
+  return useStore(
+    store,
+    (s) =>
+      seat !== null &&
+      s.out.includes(seat) &&
+      !s.running.some((a) => a.kind === 'defeat' && a.seat === seat),
+  );
 }

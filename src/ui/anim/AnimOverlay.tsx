@@ -170,7 +170,7 @@ function TurnFx({ a }: { a: Scheduled & { kind: 'turn' } }) {
   const mine = ownSeat !== null && a.to === ownSeat && !a.back;
   return (
     <>
-      {a.from !== null && a.from !== a.to && (
+      {a.from !== a.to && (
         <Flight from={a.from} to={a.to} testId="turn-marker" duration={800} className="size-5">
           <span className="block size-5 rounded-full bg-accent shadow-[0_0_1rem_0.4rem_var(--color-accent)]" />
         </Flight>

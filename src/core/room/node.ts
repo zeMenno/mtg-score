@@ -811,11 +811,12 @@ export class RoomNode {
     if (m.full) this.replaceLog(m.meta.gameId, m.events);
     else {
       this.switchGame(m.meta.gameId);
+      // Quiet before applying: applying reports the change, and the store reads the view then.
+      this.quietSeq = Math.max(this.state.seq, ...m.events.map((e) => e.seq));
       this.applyEvents(
         m.events.map((event) => ({ event })),
         now,
       );
-      this.quietSeq = this.state.seq;
     }
     this.resend(now, true);
     this.changed();

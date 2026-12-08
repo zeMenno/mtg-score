@@ -49,13 +49,18 @@ export function AnimProvider({
   children: ReactNode;
 }) {
   const board = useContext(GameStoreContext);
-  const [engine] = useState(() =>
-    createAnimEngine({
+  const [engine] = useState(() => {
+    const created = createAnimEngine({
       now: () => Date.now(),
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-    }),
-  );
+    });
+    // The game as it is now is history; feeding it here (not in an effect) means the first
+    // render already knows which seats are out.
+    const s = board.getState();
+    created.feed(s.gameId, s.events, s.quietSeq);
+    return created;
+  });
   const own = useRef(ownSeat);
   useEffect(() => {
     own.current = ownSeat;

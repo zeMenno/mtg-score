@@ -28,3 +28,19 @@ test('the shared board has no axe violations', async ({ page }) => {
   await newGame(page, { players: 4 });
   await expectNoViolations(page);
 });
+
+test('settings (with Feel) have no axe violations', async ({ page }) => {
+  await page.goto(app('settings'));
+  await expect(page.getByTestId('settings-feel')).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test('the board in danger and in Calm mode has no axe violations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await newGame(page, { players: 3 });
+  await page.getByTestId('seat-1-minus').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('PageDown');
+  await expect(page.getByTestId('seat-1')).toHaveAttribute('data-danger', 'warning');
+  await expect(page.getByTestId('seat-1-danger-label')).toBeVisible();
+  await expectNoViolations(page);
+});

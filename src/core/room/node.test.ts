@@ -566,3 +566,90 @@ describe('private messages', () => {
     expect(net.received.get('g1')?.some((m) => m.kind === 'private')).toBe(false);
   });
 });
+
+describe('quiet events (animations skip them)', () => {
+  const quiet = (node: RoomNode) => node.view().quietSeq;
+
+  it('events that arrive live stay loud on every device', () => {
+    const net = startedRoom(2);
+    const before = net.node('g1').view().game.seq;
+    net.node('g2').submit([life(3, -2)], net.now);
+    net.run(500);
+    for (const id of ['h', 'g1', 'g2']) {
+      expect(net.node(id).view().game.seq).toBe(before + 1);
+      expect(quiet(net.node(id))).toBeLessThan(before + 1);
+    }
+  });
+
+  it('a catch-up after being offline is quiet up to where it caught up', () => {
+    const net = startedRoom(2);
+    const g2 = net.node('g2');
+    g2.setOnline(false, net.now);
+    net.disconnect('g2');
+    net.node('g1').submit([life(2, -2)], net.now);
+    net.node('h').submit([life(1, -1)], net.now);
+    net.run(1000);
+    const offlineSeq = g2.view().game.seq;
+    net.seen.set('g2', []);
+    net.reconnect('g2');
+    g2.setOnline(true, net.now);
+    net.run(1000);
+    expect(quiet(g2)).toBe(g2.view().game.seq);
+    // Whenever a store looked during the catch-up, the caught-up events were already quiet.
+    const seen = net.seen.get('g2') ?? [];
+    expect(seen.some(([seq]) => seq > offlineSeq)).toBe(true);
+    for (const [seq, quietSeq] of seen) expect(quietSeq).toBeGreaterThanOrEqual(seq);
+    // The next live event is loud again.
+    net.node('h').submit([life(1, -1)], net.now);
+    net.run(500);
+    expect(quiet(g2)).toBe(g2.view().game.seq - 1);
+  });
+
+  it('a woken phone that missed events gets them quietly', () => {
+    const net = startedRoom(1);
+    net.setLink('h', 'g1', false);
+    net.node('h').submit([life(1, -3)], net.now);
+    net.flush();
+    net.setLink('h', 'g1', true);
+    net.node('g1').wake(net.now);
+    net.flush();
+    const g1 = net.node('g1');
+    expect(lives(g1)).toEqual([37, 40]);
+    expect(quiet(g1)).toBe(g1.view().game.seq);
+  });
+
+  it('a reload resumes quietly from the stored log', () => {
+    const net = startedRoom(1);
+    net.node('h').submit([life(1, -3)], net.now);
+    net.run(500);
+    const old = net.node('g1');
+    const stored = { meta: old.meta!, gameId: old.gameId, events: old.events };
+    net.kill('g1');
+    const again = net.add('g1');
+    again.join(net.now, stored);
+    expect(quiet(again)).toBe(stored.events.length);
+  });
+
+  it('a new game starts with nothing quiet', () => {
+    const net = startedRoom(1);
+    const host = net.node('h');
+    expect(host.backToLobby()).toBe(true);
+    net.run(500);
+    expect(quiet(net.node('g1'))).toBe(0);
+  });
+
+  it('a swapped log after a handover is quiet', () => {
+    const net = startedRoom(3);
+    net.setLink('h', 'g1', false);
+    net.setLink('h', 'g2', false);
+    net.node('h').submit([life(1, -2)], net.now);
+    net.flush();
+    net.kill('h');
+    net.run(HOST_TIMEOUT_MS + 4000);
+    // g3 heard one more event and won; g1 and g2 took that event in a catch-up.
+    for (const id of ['g1', 'g2']) {
+      const node = net.node(id);
+      expect(quiet(node)).toBe(node.view().game.seq);
+    }
+  });
+});

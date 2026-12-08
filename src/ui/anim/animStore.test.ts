@@ -72,6 +72,30 @@ describe('anim engine', () => {
     expect(engine.store.getState().played).toEqual({});
   });
 
+  it('tracks the seats that are out in the confirmed log, in the same update as their defeat', () => {
+    const clock = fakeClock();
+    const engine = createAnimEngine(clock.deps);
+    const out = play([eliminateDraft(3, 'concede', null, TABLE_ACTOR)], base);
+    // A view opened on a game with a knockout already in it.
+    engine.feed('g', out.events, 0);
+    expect(engine.store.getState().out).toEqual([3]);
+    const states: { out: readonly number[]; defeats: number }[] = [];
+    engine.store.subscribe((s) =>
+      states.push({ out: s.out, defeats: s.running.filter((a) => a.kind === 'defeat').length }),
+    );
+    const more = play([eliminateDraft(2, 'life', null, TABLE_ACTOR)], out);
+    engine.feed('g', more.events, 0);
+    expect(states).toEqual([{ out: [2, 3], defeats: 1 }]);
+    // A revive (undo) without moments elsewhere still updates the list.
+    const back = play([{ type: 'player/revived', actor: TABLE_ACTOR, payload: { seat: 3 } }], more);
+    engine.feed('g', back.events, back.events.length);
+    expect(engine.store.getState().out).toEqual([2]);
+    // Nothing changed: no update.
+    const count = states.length;
+    engine.feed('g', back.events, back.events.length);
+    expect(states).toHaveLength(count);
+  });
+
   it('dispose clears the timer', () => {
     const clock = fakeClock();
     const engine = createAnimEngine(clock.deps);

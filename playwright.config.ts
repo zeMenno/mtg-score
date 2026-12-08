@@ -25,6 +25,9 @@ export default defineConfig({
     : [['list'], ['html', { open: 'never' }]],
   timeout: 30_000,
   expect: { timeout: 10_000 },
+  // One baseline per project for every platform: snapshots hide text and icons (see
+  // e2e/fixtures/snapshot.css), so font rendering does not differ between machines.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}{ext}',
   use: {
     baseURL: `${APP_ORIGIN}${APP_BASE}`,
     serviceWorkers: 'allow',

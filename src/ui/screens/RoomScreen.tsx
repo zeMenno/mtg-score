@@ -4,7 +4,7 @@ import { getPlayerName, setPlayerName } from '../../data/device';
 import { useT } from '../../i18n';
 import { useRoom, useRoomGame } from '../../store/rooms';
 import { AnimProvider } from '../anim/AnimProvider';
-import { useDefeating } from '../anim/hooks';
+import { useSettledOut } from '../anim/hooks';
 import { GameStoreProvider } from '../board/GameStoreProvider';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
@@ -80,7 +80,7 @@ function RoomContent({ room, display }: { room: string | null; display: boolean 
 
   const seat = state.seat === null ? undefined : getSeat(state.game, state.seat);
   // A knocked-out player sees their defeat play on the phone view, then becomes a spectator.
-  const defeating = useDefeating(state.seat ?? 0);
+  const spectating = useSettledOut(state.seat);
   let content;
   if (state.phase === 'failed') {
     content = <StatusPanel title={t('room.createFailed')} testId="room-create-failed" retry />;
@@ -113,7 +113,7 @@ function RoomContent({ room, display }: { room: string | null; display: boolean 
     content = <Lobby />;
   } else if (display) {
     content = <DisplayView />;
-  } else if (seat?.out === null || (seat !== undefined && defeating)) {
+  } else if (seat !== undefined && !spectating) {
     content = <PhoneView />;
   } else {
     content = <SpectatorView />;
