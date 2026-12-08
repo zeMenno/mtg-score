@@ -45,7 +45,9 @@ describe('formatDuration', () => {
 
 describe('roomUrl', () => {
   it('is <origin><base>r/<number>', () => {
-    expect(roomUrl('123456', 'https://zemenno.github.io')).toBe('https://zemenno.github.io/r/123456');
+    expect(roomUrl('123456', 'https://zemenno.github.io')).toBe(
+      'https://zemenno.github.io/r/123456',
+    );
     expect(roomUrl('000001')).toBe(`${window.location.origin}/r/000001`);
   });
 });

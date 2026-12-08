@@ -54,7 +54,8 @@ const storage = (): RoomStorage => {
   const rooms = new Map<string, StoredRoom>();
   return {
     load: (room) => Promise.resolve(rooms.get(room) ?? null),
-    saveMeta: (room, meta, gameId, at) => rooms.set(room, { meta, gameId, events: [], savedAt: at }),
+    saveMeta: (room, meta, gameId, at) =>
+      rooms.set(room, { meta, gameId, events: [], savedAt: at }),
     append: () => undefined,
     replace: () => undefined,
   };
@@ -88,7 +89,12 @@ async function started() {
   const anna = make('anna');
   host.room.getState().open(null, 'player', 'Menno');
   await clock.run(PROBE_MS + 500);
-  expect(host.room.getState()).toMatchObject({ room: '424242', isHost: true, phase: 'running', seat: 1 });
+  expect(host.room.getState()).toMatchObject({
+    room: '424242',
+    isHost: true,
+    phase: 'running',
+    seat: 1,
+  });
   anna.room.getState().open('424242', 'player', 'Anna');
   await clock.run(1000);
   host.room.getState().setSeatCount(2);
@@ -103,7 +109,13 @@ describe('room store', () => {
   it('opens a room, joins, starts and mirrors the session', async () => {
     const { host, anna } = await started();
     const a = anna.room.getState();
-    expect(a).toMatchObject({ status: 'connected', seat: 2, isHost: false, role: 'player', deviceId: 'anna' });
+    expect(a).toMatchObject({
+      status: 'connected',
+      seat: 2,
+      isHost: false,
+      role: 'player',
+      deviceId: 'anna',
+    });
     expect(a.game.phase).toBe('playing');
     expect(a.hash).toBe(host.room.getState().hash);
     expect([...host.room.getState().connected].sort()).toEqual(['anna', 'host']);
@@ -121,7 +133,13 @@ describe('room store', () => {
     h.moveSeat('s2', 0);
     h.sendPrivate('anna', 'x', 1);
     await clock.run(500);
-    expect(anna.room.getState().meta).toMatchObject({ startingLife: 20, locked: true, mode: 'trusted', first: 1, gameId: null });
+    expect(anna.room.getState().meta).toMatchObject({
+      startingLife: 20,
+      locked: true,
+      mode: 'trusted',
+      first: 1,
+      gameId: null,
+    });
     anna.room.getState().request({ op: 'claim', seat: 's1' });
     await clock.run(500);
     const notices = anna.room.getState().notices;
@@ -145,7 +163,11 @@ describe('room store', () => {
 });
 
 describe('room game store (board interface)', () => {
-  const life = (seat: number, delta: number): EventDraft => ({ type: 'life/changed', actor: 'table', payload: { seat, delta } });
+  const life = (seat: number, delta: number): EventDraft => ({
+    type: 'life/changed',
+    actor: 'table',
+    payload: { seat, delta },
+  });
 
   it('batches life taps into one intent and follows the room', async () => {
     const { clock, host, anna } = await started();
