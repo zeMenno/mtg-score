@@ -283,7 +283,7 @@ function SeatRow({
             aria-label={t('lobby.makeFirst', { name })}
             data-testid={`${id}-first`}
           >
-            1
+            <Icon name="flag" />
           </button>
           <button
             type="button"

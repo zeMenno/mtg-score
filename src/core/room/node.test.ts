@@ -63,12 +63,18 @@ describe('creating and joining', () => {
     expect(net.hosts()).toEqual(['h']);
   });
 
-  it('a creator that sees a peer connect gives up the number', () => {
+  it('a creator ignores guests waiting for the room; they join once it hosts', () => {
     const net = new TestNet();
-    const other = net.add('x');
-    other.create(net.now);
-    other.peerJoined(net.now);
-    expect(net.notices.get('x')).toEqual([{ kind: 'occupied' }]);
+    const guest = net.add('g');
+    guest.join(net.now);
+    net.run(3000);
+    const host = net.add('x');
+    host.create(net.now);
+    host.peerJoined(net.now);
+    net.run(4000);
+    expect(net.notices.get('x')).toEqual([]);
+    expect(host.isHost).toBe(true);
+    expect(guest.status).toBe('connected');
   });
 
   it('guests join, see the room and claim seats; conflicts are refused', () => {

@@ -22,7 +22,7 @@ export function SpectatorView() {
   const out = seat !== null && game.seats.find((s) => s.id === seat)?.out != null;
   const [sheet, setSheet] = useState<'history' | 'menu' | null>(null);
   return (
-    <div
+    <main
       className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col gap-4 p-3"
       data-testid="spectator-view"
       data-out={out}
@@ -64,6 +64,6 @@ export function SpectatorView() {
       {sheet === 'menu' && (
         <RoomMenu onClose={() => setSheet(null)} onHistory={() => setSheet('history')} />
       )}
-    </div>
+    </main>
   );
 }

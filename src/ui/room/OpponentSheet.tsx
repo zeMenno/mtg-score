@@ -1,7 +1,9 @@
 import { parseCmdrKey, getSeat, type GameState, type SeatState } from '../../core/game/state';
 import type { SeatId } from '../../core/game/types';
 import { useT } from '../../i18n';
-import { useRoom } from '../../store/rooms';
+import { displayedLife, pendingDelta } from '../../store/game';
+import { useRoom, useRoomGame } from '../../store/rooms';
+import { formatDelta } from '../board/seatText';
 import { SeatChips } from '../board/SeatChips';
 import { commanderOf } from '../board/commanderText';
 import { seatName } from '../board/seatText';
@@ -27,6 +29,11 @@ export function OpponentSheet({
   const isHost = useRoom((s) => s.isHost);
   const trusted = useRoom((s) => s.meta?.mode === 'trusted');
   const seat = getSeat(game, id) as SeatState;
+  const life = useRoomGame((s) => displayedLife(s, id));
+  const pending = useRoomGame((s) => pendingDelta(s, id));
+  const adjust = useRoomGame((s) => s.adjustLife);
+  const canFix = (isHost || trusted) && seat.out === null && game.phase === 'playing';
+  const name = seatName(seat, t);
   const damage = Object.entries(seat.commanderDamage)
     .map(([key, value]) => ({ ...parseCmdrKey(key), value }))
     .sort((a, b) => a.fromSeat - b.fromSeat || a.commanderIdx - b.commanderIdx);
@@ -38,12 +45,41 @@ export function OpponentSheet({
       testId="opponent-sheet"
     >
       <div className="flex flex-col gap-4" data-seat={id}>
-        <p
-          className="text-center text-6xl font-extrabold tabular-nums"
-          data-testid="opponent-sheet-life"
-        >
-          {seat.life}
-        </p>
+        <div className="flex items-center justify-center gap-4">
+          {canFix && (
+            <button
+              type="button"
+              className="min-h-tap min-w-16 rounded-2xl bg-raised text-3xl font-bold"
+              onClick={() => adjust(id, -1)}
+              aria-label={t('board.lose', { name })}
+              data-testid="opponent-sheet-minus"
+            >
+              −
+            </button>
+          )}
+          <p
+            className="text-center text-6xl font-extrabold tabular-nums"
+            data-testid="opponent-sheet-life"
+          >
+            {life}
+          </p>
+          {canFix && (
+            <button
+              type="button"
+              className="min-h-tap min-w-16 rounded-2xl bg-raised text-3xl font-bold"
+              onClick={() => adjust(id, 1)}
+              aria-label={t('board.gain', { name })}
+              data-testid="opponent-sheet-plus"
+            >
+              +
+            </button>
+          )}
+        </div>
+        {pending !== null && (
+          <p className="text-center text-ink-muted" data-testid="opponent-sheet-pending">
+            {formatDelta(pending)}
+          </p>
+        )}
         <section aria-labelledby="opponent-damage" className="flex flex-col gap-1">
           <h3 id="opponent-damage" className="font-semibold">
             {t('phone.damageTaken')}

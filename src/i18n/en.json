@@ -367,7 +367,6 @@
   "phone.details": "Your details",
   "phone.table": "The whole table",
   "phone.opponents": "Opponents",
-  "phone.opponentLabel": "{name}: {life} life. Show details",
   "phone.nextTurn": "Next turn",
   "phone.takeTurn": "Take the turn",
   "phone.turnPassed": "Turn passed to {name}",
@@ -411,5 +410,6 @@
   "notice.reason.stale": "Someone changed it first; your change was not made.",
   "notice.reason.permission": "You can only change your own seat.",
   "notice.reason.seatTaken": "Someone else just took that seat.",
-  "notice.reason.notReady": "The game hasn't started yet."
+  "notice.reason.notReady": "The game hasn't started yet.",
+  "phone.opponentMore": " life. Show details"
 }

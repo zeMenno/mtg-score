@@ -16,7 +16,7 @@ export function DisplayView() {
   const events = useRoom((s) => s.events);
   const room = useRoom((s) => s.room) ?? '';
   return (
-    <div className="flex min-h-dvh flex-col gap-4 p-4 lg:p-8" data-testid="display-view">
+    <main className="flex min-h-dvh flex-col gap-4 p-4 lg:p-8" data-testid="display-view">
       <header className="flex flex-wrap items-center gap-4">
         <h1 id="main-heading" tabIndex={-1} className="text-title font-bold outline-none">
           {t('room.title', { room })}
@@ -51,13 +51,13 @@ export function DisplayView() {
           )}
         </ul>
       </header>
-      <TableGrid game={game} prefix="display" />
+      <TableGrid game={game} prefix="display" className="flex-1" />
       <section aria-labelledby="display-latest" className="flex flex-col gap-2">
         <h2 id="display-latest" className="sr-only">
           {t('spectator.latest')}
         </h2>
         <Ticker events={events} seats={game.seats} testId="display-ticker" />
       </section>
-    </div>
+    </main>
   );
 }

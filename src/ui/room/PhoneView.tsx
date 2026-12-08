@@ -72,7 +72,7 @@ export function PhoneView() {
   };
 
   return (
-    <div
+    <main
       className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-width:900px)_and_(orientation:landscape)]:grid [@media(min-width:900px)_and_(orientation:landscape)]:grid-cols-[minmax(0,26rem)_1fr]"
       data-testid="phone-view"
       data-seat={seat}
@@ -147,7 +147,7 @@ export function PhoneView() {
       {sheet?.kind === 'menu' && (
         <RoomMenu onClose={close} onHistory={() => setSheet({ kind: 'history' })} />
       )}
-    </div>
+    </main>
   );
 }
 
@@ -224,19 +224,20 @@ function OpponentStrip({
               className={`flex aspect-square w-full min-w-0 flex-col items-center justify-center rounded-2xl border-2 bg-surface p-1 ${DANGER_TILE[danger]} ${active ? 'shadow-[0_0_0_3px_var(--color-accent)]' : ''} ${s.out === null ? '' : 'opacity-50 grayscale'}`}
               style={{ borderTopColor: seatColorVar(color.index), borderTopWidth: 6 }}
               onClick={() => onOpen(s.id)}
-              aria-label={t('phone.opponentLabel', { name, life: s.life })}
               data-testid={`opponent-${s.id}`}
               data-active={active}
               data-out={s.out !== null}
               data-danger={danger}
             >
               <span className="max-w-full truncate text-xs">{name}</span>
+              <span className="sr-only">: </span>
               <span
                 className="text-2xl font-extrabold tabular-nums"
                 data-testid={`opponent-${s.id}-life`}
               >
                 {s.life}
               </span>
+              <span className="sr-only">{t('phone.opponentMore')}</span>
             </button>
           </li>
         );

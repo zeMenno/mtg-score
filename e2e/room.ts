@@ -228,3 +228,55 @@ export function expectClean(devices: readonly Device[]): void {
 export async function closeAll(devices: readonly Device[]): Promise<void> {
   await Promise.all(devices.map((d) => d.context.close().catch(() => undefined)));
 }
+
+/** The room game's log as stored in this device's IndexedDB: [seq, id, type] per event. */
+export async function storedLog(device: Device, room: string): Promise<[number, string, string][]> {
+  return device.page.evaluate(async (number) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('mtg-score');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error('open failed'));
+    });
+    const all = <T>(store: string): Promise<T[]> =>
+      new Promise((resolve, reject) => {
+        const request = db.transaction(store).objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result as T[]);
+        request.onerror = () => reject(request.error ?? new Error('read failed'));
+      });
+    const meta = await all<{ key: string; value: string }>('meta');
+    const row = meta.find((m) => m.key === `room:${number}`);
+    const gameId =
+      row === undefined ? null : (JSON.parse(row.value) as { gameId: string | null }).gameId;
+    const events = await all<{ gameId: string; seq: number; id: string; type: string }>('events');
+    db.close();
+    return events
+      .filter((e) => e.gameId === gameId)
+      .sort((a, b) => a.seq - b.seq)
+      .map((e): [number, string, string] => [e.seq, e.id, e.type]);
+  }, room);
+}
+
+/**
+ * Every device stored exactly the same log, with seqs 1…n and no event twice; returns its length.
+ */
+export async function expectSameStoredLog(
+  devices: readonly Device[],
+  room: string,
+): Promise<number> {
+  let length = 0;
+  await expect
+    .poll(
+      async () => {
+        const logs = await Promise.all(devices.map((d) => storedLog(d, room)));
+        const first = JSON.stringify(logs[0]);
+        length = logs[0]?.length ?? 0;
+        return logs.every((l) => JSON.stringify(l) === first);
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  const log = await storedLog(devices[0] as Device, room);
+  expect(log.map(([seq]) => seq)).toEqual(log.map((_, i) => i + 1));
+  expect(new Set(log.map(([, id]) => id)).size).toBe(log.length);
+  return length;
+}

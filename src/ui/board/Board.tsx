@@ -181,7 +181,7 @@ export function Board() {
   };
 
   return (
-    <div
+    <main
       className="fixed inset-0 overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
       data-testid="game-screen"
       data-phase={game.phase}
@@ -405,6 +405,6 @@ export function Board() {
           onDismiss={() => dismiss(endPrompt)}
         />
       )}
-    </div>
+    </main>
   );
 }

@@ -128,10 +128,7 @@ export function SeatTile({
           </span>
         </button>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[1.5cqh] px-[16cqw]">
-          <p
-            className="flex max-w-full items-center gap-2 text-[clamp(0.95rem,min(9cqh,6cqw),1.75rem)] font-semibold"
-            style={{ color: out === null ? colorVar : undefined }}
-          >
+          <p className="flex max-w-full items-center gap-2 text-[clamp(0.95rem,min(9cqh,6cqw),1.75rem)] font-semibold">
             <SeatShapeIcon shape={color.shape} color={colorVar} size={18} />
             <span className="truncate" data-testid={`seat-${id}-name`}>
               {name}

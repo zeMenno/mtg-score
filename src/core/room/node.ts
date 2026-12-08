@@ -465,12 +465,12 @@ export class RoomNode {
     this.changed();
   }
 
-  /** The transport saw a new peer: a host greets it right away; a probe learns the room is taken. */
+  /**
+   * The transport saw a new peer: a host greets it right away (so a creator probing the number
+   * hears it). A probe ignores bare peers: they may be guests waiting for this very room.
+   */
   peerJoined(now: number): void {
-    if (this.status === 'probing') {
-      this.occupied();
-      return;
-    }
+    if (this.status === 'probing') return;
     if (this.isHost) this.beat(now);
     else if (this.status === 'joining') this.sayHello(now, true);
     else this.changed();
@@ -488,7 +488,8 @@ export class RoomNode {
     if (message.from === this.self.id) return;
     if ('to' in message && message.to !== this.self.id) return;
     if (this.status === 'probing') {
-      this.occupied();
+      // Guests still saying hello are waiting for a host: the number is free for us.
+      if (message.kind !== 'hello') this.occupied();
       return;
     }
     if (this.status === 'denied') return;
@@ -726,7 +727,8 @@ export class RoomNode {
 
   private append(event: GameEvent): void {
     this.state = applyEvent(this.state, event);
-    this.events.push(event);
+    // A new array: the UI compares logs by reference.
+    this.events = [...this.events, event];
     this.ids.set(event.id, event.seq);
   }
 

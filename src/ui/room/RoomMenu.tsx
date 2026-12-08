@@ -45,6 +45,21 @@ export function RoomMenu({ onClose, onHistory }: { onClose: () => void; onHistor
         {isHost && (
           <>
             <LockToggle locked={meta.locked} />
+            <div role="radiogroup" aria-label={t('lobby.permissions')} className="flex gap-2">
+              {(['ownSeat', 'trusted'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={meta.mode === mode}
+                  className="inline-flex min-h-tap flex-1 items-center justify-center rounded-xl border-2 border-line bg-raised px-3 font-semibold aria-checked:border-accent aria-checked:bg-accent aria-checked:text-accent-ink"
+                  onClick={() => useRoom.getState().setMode(mode)}
+                  data-testid={`room-mode-${mode}`}
+                >
+                  {t(mode === 'ownSeat' ? 'lobby.modeOwnSeat' : 'lobby.modeTrusted')}
+                </button>
+              ))}
+            </div>
             {playing && active !== null && active !== seat && (
               <button
                 type="button"

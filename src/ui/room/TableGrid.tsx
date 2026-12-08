@@ -22,17 +22,19 @@ export function TableGrid({
   game,
   prefix,
   size = 'large',
+  className = '',
 }: {
   game: GameState;
   prefix: string;
   size?: 'large' | 'compact';
+  className?: string;
 }) {
   const t = useT();
   const cols =
     game.seats.length <= 2 ? 'grid-cols-2' : game.seats.length <= 4 ? 'grid-cols-2' : 'grid-cols-3';
   return (
     <ol
-      className={`grid ${size === 'large' ? `${cols} lg:grid-cols-4` : 'grid-cols-2'} gap-3`}
+      className={`grid ${size === 'large' ? `${cols} auto-rows-fr lg:grid-cols-4` : 'grid-cols-2'} gap-3 ${className}`}
       data-testid={`${prefix}-grid`}
     >
       {game.seats.map((seat) => {
@@ -50,7 +52,7 @@ export function TableGrid({
         return (
           <li
             key={n}
-            className={`@container relative flex min-h-32 flex-col items-center gap-1 rounded-seat border-4 bg-surface p-3 text-center ${DANGER_CLASS[danger]} ${active ? 'shadow-[0_0_0_4px_var(--color-accent)]' : ''} ${out === null ? '' : 'opacity-60 grayscale'}`}
+            className={`@container relative flex min-h-32 flex-col items-center justify-center gap-1 rounded-seat border-4 bg-surface p-3 text-center ${DANGER_CLASS[danger]} ${active ? 'shadow-[0_0_0_4px_var(--color-accent)]' : ''} ${out === null ? '' : 'opacity-60 grayscale'}`}
             style={{ borderTopColor: seatColorVar(color.index) }}
             data-testid={`${prefix}-seat-${n}`}
             data-active={active}
@@ -67,7 +69,7 @@ export function TableGrid({
               <span className="max-w-full truncate text-sm text-ink-muted">{commanders}</span>
             )}
             <span
-              className={`${size === 'large' ? 'text-[clamp(3rem,22cqw,9rem)]' : 'text-5xl'} leading-none font-extrabold tabular-nums`}
+              className={`${size === 'large' ? 'text-[clamp(3rem,min(30cqw,45cqh),14rem)]' : 'text-5xl'} leading-none font-extrabold tabular-nums`}
               data-testid={`${prefix}-seat-${n}-life`}
             >
               {seat.life}

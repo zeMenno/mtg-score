@@ -309,7 +309,7 @@ export function SetupScreen() {
                       <button
                         type="button"
                         className={`${buttonClass.ghost} shrink-0 px-3 text-sm`}
-                        aria-label={t('setup.partnerAddLabel', { n })}
+                        aria-label={`${t('setup.partnerAdd')} · ${t('setup.partnerAddLabel', { n })}`}
                         onClick={() => setSeat(i, { partner: true })}
                         data-testid={`setup-seat-${n}-partner-add`}
                       >

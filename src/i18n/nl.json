@@ -367,7 +367,6 @@
   "phone.details": "Jouw gegevens",
   "phone.table": "De hele tafel",
   "phone.opponents": "Tegenstanders",
-  "phone.opponentLabel": "{name}: {life} levens. Details tonen",
   "phone.nextTurn": "Volgende beurt",
   "phone.takeTurn": "Beurt overnemen",
   "phone.turnPassed": "Beurt doorgegeven aan {name}",
@@ -411,5 +410,6 @@
   "notice.reason.stale": "Iemand was je voor; je wijziging is niet doorgevoerd.",
   "notice.reason.permission": "Je kunt alleen je eigen plaats wijzigen.",
   "notice.reason.seatTaken": "Iemand anders nam die plaats net.",
-  "notice.reason.notReady": "Het spel is nog niet begonnen."
+  "notice.reason.notReady": "Het spel is nog niet begonnen.",
+  "phone.opponentMore": " levens. Details tonen"
 }
