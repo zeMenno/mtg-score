@@ -60,6 +60,11 @@ export type GameStore = {
   gameId: string | null;
   /** The full log of the current game (history, persistence). */
   events: readonly GameEvent[];
+  /**
+   * Events up to this seq arrived all at once (rooms: a catch-up or snapshot) and never animate.
+   * Always 0 for the device's own game (a reload is handled by the animation cursor).
+   */
+  quietSeq: number;
   /** State derived from `events` by the reducer. */
   game: GameState;
   /** Seat arrangement from the table editor (null = preset layout). */
@@ -104,6 +109,7 @@ const EMPTY: Pick<
   GameStore,
   | 'gameId'
   | 'events'
+  | 'quietSeq'
   | 'game'
   | 'arrangement'
   | 'pending'
@@ -114,6 +120,7 @@ const EMPTY: Pick<
 > = {
   gameId: null,
   events: [],
+  quietSeq: 0,
   game: initialState(),
   arrangement: null,
   pending: [],

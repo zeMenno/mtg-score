@@ -1,0 +1,457 @@
+/*
+ * Animation layers (docs/SPEC.md → Animations). Only opacity and transform animate. The heartbeat
+ * speed is the per-seat custom property --heartbeat, so no script runs per frame for it.
+ * `.fx-motion` marks movement that Calm mode and prefers-reduced-motion turn off (shake, pulsing,
+ * flips, flying); colour fades stay, and danger also shows an icon and a text label then.
+ */
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---- Danger: art desaturation, vignette and heartbeat ---- */
+
+.fx-art {
+  background: inherit;
+  transition: filter 0.6s;
+}
+.fx-art[data-level='critical'],
+.fx-art[data-level='lethal'] {
+  filter: saturate(0.6);
+}
+
+.fx-vignette {
+  opacity: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 var(--fx-blur, 3rem) var(--fx-spread, 0.25rem)
+    color-mix(in oklab, var(--color-danger) 85%, transparent);
+  transition: opacity 0.4s;
+}
+.fx-vignette[data-level='warning'] {
+  opacity: 0.55;
+  --fx-blur: 2.5rem;
+  animation: fx-pulse var(--heartbeat, 1500ms) ease-in-out infinite;
+}
+.fx-vignette[data-level='critical'] {
+  opacity: 0.85;
+  --fx-blur: 4.5rem;
+  --fx-spread: 0.75rem;
+  animation: fx-heartbeat var(--heartbeat, 1000ms) ease-in-out infinite;
+}
+.fx-vignette[data-level='lethal'] {
+  /* The seat freezes while the confirm bar asks. */
+  opacity: 1;
+  --fx-blur: 5rem;
+  --fx-spread: 1.25rem;
+}
+@keyframes fx-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+@keyframes fx-heartbeat {
+  0%,
+  70%,
+  100% {
+    opacity: 0.55;
+  }
+  14% {
+    opacity: 1;
+  }
+  28% {
+    opacity: 0.65;
+  }
+  42% {
+    opacity: 0.95;
+  }
+}
+
+/* Glowing chip that puts the seat in danger. */
+.fx-chip-danger {
+  box-shadow: 0 0 0.6em color-mix(in oklab, var(--color-danger) 80%, transparent);
+  outline: 1px solid var(--color-danger);
+}
+
+/* ---- Damage, healing, commander damage ---- */
+
+.fx-hit {
+  opacity: 0;
+  border-radius: inherit;
+  animation: fx-flash 700ms ease-out forwards;
+}
+.fx-hit[data-kind='damage'] {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 35%,
+    color-mix(in oklab, var(--color-danger) 70%, transparent)
+  );
+}
+.fx-hit[data-kind='heal'] {
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--color-success) 60%, transparent),
+    transparent 70%
+  );
+  animation-name: fx-rise;
+}
+@keyframes fx-flash {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fx-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(30%);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10%);
+  }
+}
+
+.fx-slash {
+  position: absolute;
+  left: -10%;
+  top: 46%;
+  width: 120%;
+  height: var(--fx-slash-size, 8%);
+  background: var(--fx-color);
+  box-shadow: 0 0 1.5rem var(--fx-color);
+  transform-origin: left center;
+  transform: rotate(-18deg) scaleX(0);
+  animation: fx-slash 900ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.fx-slash-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: clamp(1rem, 8cqw, 2.5rem);
+  color: var(--fx-color);
+  text-shadow: 0 0 0.6rem black;
+  animation: fx-streak 900ms ease-out forwards;
+}
+@keyframes fx-slash {
+  0% {
+    transform: rotate(-18deg) scaleX(0);
+    opacity: 1;
+  }
+  35% {
+    transform: rotate(-18deg) scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-18deg) scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes fx-streak {
+  0% {
+    transform: translateX(-60%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(40%);
+    opacity: 0;
+  }
+}
+
+/* Number flip: down for damage, up for healing. */
+.fx-flip {
+  display: inline-block;
+  animation: fx-flip 260ms ease-out;
+}
+.fx-flip[data-dir='down'] {
+  --fx-from: -40%;
+}
+.fx-flip[data-dir='up'] {
+  --fx-from: 40%;
+}
+@keyframes fx-flip {
+  from {
+    transform: translateY(var(--fx-from)) scaleY(0.4);
+    opacity: 0.2;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* ---- Defeat (1.8 s) and revive (the defeat played backwards) ---- */
+
+.fx-defeat {
+  border-radius: inherit;
+  overflow: hidden;
+  --fx-duration: 1800ms;
+}
+.fx-defeat[data-reverse='true'] {
+  --fx-duration: 1200ms;
+}
+.fx-defeat[data-reverse='true'] * {
+  animation-direction: reverse !important;
+}
+.fx-defeat > * {
+  animation-duration: var(--fx-duration);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+}
+.fx-half {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-seat);
+}
+.fx-half[data-side='l'] {
+  clip-path: polygon(0 0, 52% 0, 44% 30%, 55% 52%, 43% 75%, 50% 100%, 0 100%);
+  animation-name: fx-split-l;
+}
+.fx-half[data-side='r'] {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 50% 100%, 43% 75%, 55% 52%, 44% 30%);
+  animation-name: fx-split-r;
+}
+.fx-defeat[data-cause='commander'] .fx-half {
+  animation-delay: 350ms;
+}
+@keyframes fx-split-l {
+  0%,
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-18%, 25%) rotate(-9deg);
+    opacity: 0;
+  }
+}
+@keyframes fx-split-r {
+  0%,
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translate(18%, 30%) rotate(8deg);
+    opacity: 0;
+  }
+}
+.fx-crack {
+  position: absolute;
+  inset: 0;
+  animation-name: fx-crack;
+}
+@keyframes fx-crack {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  30% {
+    opacity: 1;
+  }
+  45%,
+  100% {
+    opacity: 0;
+  }
+}
+.fx-defeat .fx-slash {
+  --fx-slash-size: 6%;
+  animation-duration: 900ms;
+}
+.fx-wash {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 200%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--color-success) 80%, transparent) 0%,
+    color-mix(in oklab, #3a7d2a 70%, transparent) 45%,
+    transparent 70%
+  );
+  transform: translate(-50%, 50%) scale(0);
+  animation-name: fx-wash;
+}
+@keyframes fx-wash {
+  0% {
+    transform: translate(-50%, 50%) scale(0);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(-50%, 50%) scale(1.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, 50%) scale(1.6);
+    opacity: 0;
+  }
+}
+.fx-grey {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--color-canvas) 75%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation-name: fx-grey;
+}
+@keyframes fx-grey {
+  0% {
+    opacity: 0;
+  }
+  35%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.fx-killer {
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--fx-color) 45%, transparent);
+  opacity: 0;
+  animation: fx-flash 900ms 300ms ease-out forwards;
+}
+
+/* ---- Turn, tokens, victory ---- */
+
+.fx-edge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 2.5rem 0.5rem var(--color-accent);
+  opacity: 0;
+  animation: fx-flash 900ms ease-out forwards;
+}
+.fx-banner {
+  animation: fx-banner 900ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.fx-banner-long {
+  animation: fx-banner-long 3000ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes fx-banner {
+  0% {
+    transform: translateY(-120%);
+    opacity: 0;
+  }
+  25%,
+  75% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes fx-banner-long {
+  0% {
+    transform: translateY(-120%);
+    opacity: 0;
+  }
+  10%,
+  85% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+.fx-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--fx-color) 85%, white) 0%,
+    color-mix(in oklab, var(--fx-color) 60%, transparent) 30%,
+    transparent 65%
+  );
+  transform: translate(-50%, -50%) scale(0);
+  animation: fx-burst 3000ms ease-out forwards;
+}
+@keyframes fx-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 1;
+  }
+  35% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 0;
+  }
+}
+.fx-victory-text {
+  animation: fx-victory-text 3000ms ease-out forwards;
+}
+@keyframes fx-victory-text {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* ---- Calm mode and reduced motion: no movement, colour stays ---- */
+
+:root[data-calm='true'] .fx-motion,
+:root[data-calm='true'] .fx-flip,
+:root[data-calm='true'] .fx-vignette {
+  animation: none !important;
+}
+:root[data-calm='true'] .fx-slash {
+  animation-name: fx-flash;
+  transform: rotate(-18deg);
+}
+:root[data-calm='true'] .fx-half,
+:root[data-calm='true'] .fx-wash,
+:root[data-calm='true'] .fx-slash-text,
+:root[data-calm='true'] .fx-burst {
+  display: none;
+}
+:root[data-calm='true'] .fx-banner,
+:root[data-calm='true'] .fx-banner-long,
+:root[data-calm='true'] .fx-victory-text,
+:root[data-calm='true'] .fx-rise,
+:root[data-calm='true'] .fx-hit[data-kind='heal'] {
+  animation-name: fx-flash;
+}

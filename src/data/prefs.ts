@@ -13,6 +13,14 @@ export const PREF_KEYS = {
   iosHintDismissed: 'mtgscore.iosHintDismissed',
   /** '1' = knockout and game-end suggestions confirm themselves after the 3-second countdown. */
   autoConfirm: 'mtgscore.autoConfirm',
+  /** '1' = Calm mode: no shake, particles or pulsing (danger shown by colour, icon and text). */
+  calm: 'mtgscore.calm',
+  /** '1' = sound effects on (off by default). */
+  sound: 'mtgscore.sound',
+  /** '0' = vibration off (on by default where the device supports it). */
+  vibration: 'mtgscore.vibration',
+  /** JSON danger thresholds (see src/core/rules/danger.ts); absent = defaults. */
+  danger: 'mtgscore.danger',
   /** This device's stable id in rooms (generated once; e2e tests may seed it). */
   deviceId: 'mtgscore.deviceId',
   /** The player name this device uses in rooms. */

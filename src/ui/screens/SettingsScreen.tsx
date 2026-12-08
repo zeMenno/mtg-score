@@ -6,6 +6,7 @@ import { isLocale } from '../../i18n/translate';
 import { AppShell } from '../components/AppShell';
 import { buttonClass, cardClass, inputClass } from '../components/styles';
 import { AutoConfirmToggle } from '../board/TablePanel';
+import { FeelSettings } from './FeelSettings';
 
 const LANGUAGE_OPTIONS = ['auto', 'en', 'nl'] as const satisfies readonly LanguagePreference[];
 
@@ -169,6 +170,7 @@ export function SettingsScreen() {
             testId="settings-autoconfirm"
           />
         </section>
+        <FeelSettings />
         <section className={cardClass}>
           <h2 className="text-seat font-semibold">{t('settings.about')}</h2>
           <p className="text-sm text-ink-muted" data-testid="app-version">

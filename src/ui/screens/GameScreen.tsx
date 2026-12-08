@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useT } from '../../i18n';
 import { useGame } from '../../store/game';
+import { AnimProvider } from '../anim/AnimProvider';
 import { Board } from '../board/Board';
 import { navigate } from '../router';
 
@@ -32,5 +33,9 @@ export function GameScreen() {
       </div>
     );
   }
-  return <Board />;
+  return (
+    <AnimProvider>
+      <Board />
+    </AnimProvider>
+  );
 }

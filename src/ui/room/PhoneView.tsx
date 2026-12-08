@@ -1,12 +1,15 @@
+import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { passTurnDraft } from '../../core/game/drafts';
 import { getSeat, isAlive, type GameState, type SeatState } from '../../core/game/state';
 import { TABLE_ACTOR, type SeatId } from '../../core/game/types';
-import { dangerLevel } from '../../core/rules/danger';
 import { useT } from '../../i18n';
 import { displayedLife, openSuggestions, pendingDelta } from '../../store/game';
 import { useRoom, useRoomGame } from '../../store/rooms';
 import { useSettings } from '../../store/settings';
+import { LifeValue, SeatFxBack, SeatFxFront } from '../anim/SeatFx';
+import { useDefeating, useShake } from '../anim/hooks';
+import { useSeatDanger } from '../anim/useSeatDanger';
 import { HistoryPanel } from '../board/HistoryPanel';
 import { SeatKnockoutPrompt } from '../board/KnockoutPrompt';
 import { SeatChips } from '../board/SeatChips';
@@ -52,7 +55,6 @@ export function PhoneView() {
     setToasts((list) => [...list.filter((x) => x.id !== toast.id), toast]);
   const drop = (id: string) => setToasts((list) => list.filter((x) => x.id !== id));
   useDamageToasts(seat, push);
-  useTurnVibration(game, seat);
   const close = () => setSheet(null);
   const me = getSeat(game, seat) as SeatState;
 
@@ -188,7 +190,8 @@ function PhoneHeader({ onMenu, onHistory }: { onMenu: () => void; onHistory: () 
 const DANGER_TILE = {
   normal: 'border-line',
   warning: 'border-warning',
-  critical: 'border-danger bg-danger/15',
+  critical: 'border-danger',
+  lethal: 'border-danger',
 } as const;
 
 /** Every opponent in seating order (after this player), always in view. */
@@ -208,41 +211,67 @@ function OpponentStrip({
   }, [game.seats, seat]);
   return (
     <ol
-      className="grid auto-cols-fr grid-flow-col gap-2"
+      className="flex items-start gap-2"
       aria-label={t('phone.opponents')}
       data-testid="opponent-strip"
     >
-      {ordered.map((s) => {
-        const color = seatColor(s.color, s.id);
-        const danger = dangerLevel(s, game.startingLife);
-        const active = game.activeSeat === s.id && game.phase === 'playing';
-        const name = seatName(s, t);
-        return (
-          <li key={s.id} className="min-w-0">
-            <button
-              type="button"
-              className={`flex aspect-square w-full min-w-0 flex-col items-center justify-center rounded-2xl border-2 bg-surface p-1 ${DANGER_TILE[danger]} ${active ? 'shadow-[0_0_0_3px_var(--color-accent)]' : ''} ${s.out === null ? '' : 'opacity-50 grayscale'}`}
-              style={{ borderTopColor: seatColorVar(color.index), borderTopWidth: 6 }}
-              onClick={() => onOpen(s.id)}
-              data-testid={`opponent-${s.id}`}
-              data-active={active}
-              data-out={s.out !== null}
-              data-danger={danger}
-            >
-              <span className="max-w-full truncate text-xs">{name}</span>
-              <span className="sr-only">: </span>
-              <span
-                className="text-2xl font-extrabold tabular-nums"
-                data-testid={`opponent-${s.id}-life`}
-              >
-                {s.life}
-              </span>
-              <span className="sr-only">{t('phone.opponentMore')}</span>
-            </button>
-          </li>
-        );
-      })}
+      {ordered.map((s) => (
+        <OpponentTile key={s.id} seat={s} game={game} onOpen={onOpen} />
+      ))}
     </ol>
+  );
+}
+
+/** One opponent: life, danger glow, hits; once out (after the defeat played) it shrinks. */
+function OpponentTile({
+  seat: s,
+  game,
+  onOpen,
+}: {
+  seat: SeatState;
+  game: GameState;
+  onOpen: (seat: SeatId) => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLButtonElement>(null);
+  useShake(ref, s.id);
+  const { level } = useSeatDanger(s, game);
+  const defeating = useDefeating(s.id);
+  const collapsed = s.out !== null && !defeating;
+  const color = seatColor(s.color, s.id);
+  const active = game.activeSeat === s.id && game.phase === 'playing';
+  return (
+    <motion.li
+      layout
+      transition={{ duration: 0.4 }}
+      className="min-w-0"
+      style={{ flex: collapsed ? '0.55 1 0' : '1 1 0' }}
+    >
+      <button
+        ref={ref}
+        type="button"
+        className={`relative isolate flex aspect-square w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 bg-surface p-1 ${DANGER_TILE[level]} ${active ? 'shadow-[0_0_0_3px_var(--color-accent)]' : ''} ${collapsed ? 'opacity-50 grayscale' : ''}`}
+        style={{ borderTopColor: seatColorVar(color.index), borderTopWidth: 6 }}
+        onClick={() => onOpen(s.id)}
+        data-testid={`opponent-${s.id}`}
+        data-anim-seat={s.id}
+        data-active={active}
+        data-out={s.out !== null}
+        data-danger={level}
+      >
+        <SeatFxBack seat={s} game={game} testId={`opponent-${s.id}`} />
+        <span className="max-w-full truncate text-xs">{seatName(s, t)}</span>
+        <span className="sr-only">: </span>
+        <span
+          className="text-2xl font-extrabold tabular-nums"
+          data-testid={`opponent-${s.id}-life`}
+        >
+          <LifeValue value={s.life} />
+        </span>
+        <span className="sr-only">{t('phone.opponentMore')}</span>
+        <SeatFxFront seat={s} game={game} testId={`opponent-${s.id}`} variant="mini" />
+      </button>
+    </motion.li>
   );
 }
 
@@ -266,13 +295,18 @@ function OwnCard({
   const color = seatColor(seat.color, id);
   const name = seatName(seat, t);
   const commander = seat.commanders.length === 0 ? '' : commanderName(seat, 0, t);
+  const ref = useRef<HTMLElement>(null);
+  useShake(ref, id);
+  const { level, sources } = useSeatDanger(seat, game);
   return (
     <section
-      className="@container relative flex min-h-72 flex-1 touch-none flex-col overflow-hidden rounded-[2rem] border-4 bg-surface select-none [-webkit-touch-callout:none]"
+      ref={ref}
+      className="@container relative isolate flex min-h-72 flex-1 touch-none flex-col overflow-hidden rounded-[2rem] border-4 bg-surface select-none [-webkit-touch-callout:none]"
       style={{ borderColor: seatColorVar(color.index) }}
       aria-label={t('board.seat', { name, life })}
       data-testid="own-card"
-      data-danger={dangerLevel(seat, game.startingLife)}
+      data-anim-seat={id}
+      data-danger={level}
       onPointerDown={gestures.onPointerDown}
       onPointerMove={gestures.onPointerMove}
       onPointerUp={gestures.onPointerUp}
@@ -280,6 +314,7 @@ function OwnCard({
       onWheel={gestures.onWheel}
       onContextMenu={gestures.onContextMenu}
     >
+      <SeatFxBack seat={seat} game={game} testId="own" />
       <div className="flex items-start gap-2 px-5 pt-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-ink-muted" data-testid="own-name">
@@ -300,10 +335,10 @@ function OwnCard({
       </div>
       <div className="relative flex flex-1 items-center justify-center">
         <span
-          className="text-[clamp(5rem,38cqw,12rem)] leading-none font-extrabold tabular-nums"
+          className={`text-[clamp(5rem,38cqw,12rem)] leading-none font-extrabold tabular-nums ${sources.includes('life') ? 'text-danger' : ''}`}
           data-testid="own-life"
         >
-          {life}
+          <LifeValue value={life} />
         </span>
         {pending !== null && (
           <span
@@ -316,7 +351,7 @@ function OwnCard({
         )}
       </div>
       <div className="flex justify-center px-4 pb-2" data-testid="own-chips">
-        <SeatChips seat={seat} game={game} />
+        <SeatChips seat={seat} game={game} danger={sources} />
       </div>
       <div className="grid grid-cols-2 gap-3 p-3">
         <button
@@ -344,6 +379,7 @@ function OwnCard({
           +
         </button>
       </div>
+      <SeatFxFront seat={seat} game={game} testId="own" variant="own" />
       <OwnKnockoutPrompt game={game} seat={id} />
     </section>
   );
@@ -432,16 +468,4 @@ function useDamageToasts(seat: SeatId, push: (toast: Toast) => void) {
       });
     }
   }, [events, seat]);
-}
-
-/** A short vibration when the turn passes to this player (Android; iOS has none). */
-function useTurnVibration(game: GameState, seat: SeatId) {
-  const active = game.activeSeat;
-  const previous = useRef(active);
-  useEffect(() => {
-    if (active === seat && previous.current !== seat && previous.current !== null) {
-      if ('vibrate' in navigator) navigator.vibrate(120);
-    }
-    previous.current = active;
-  }, [active, seat]);
 }

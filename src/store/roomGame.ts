@@ -74,6 +74,7 @@ export function createRoomGameStore(
       status: 'ready',
       gameId: null,
       events: [],
+      quietSeq: 0,
       game: room.getState().game,
       arrangement: null,
       pending: [],
@@ -162,6 +163,7 @@ export function createRoomGameStore(
     store.setState((s) => ({
       game: state.game,
       events: state.events,
+      quietSeq: state.quietSeq,
       gameId: state.game.gameId,
       savedSeq: state.game.seq,
       dismissed: pruneDismissals(state.game, s.dismissed),

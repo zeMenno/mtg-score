@@ -126,6 +126,11 @@ export type RoomView = {
   /** The confirmed log. */
   events: readonly GameEvent[];
   pending: readonly UnsequencedEvent[];
+  /**
+   * Events up to this seq arrived all at once (a reload, a snapshot or catch-up, a pushed or
+   * swapped log), not live: animations skip them (src/core/anim/cursor.ts).
+   */
+  quietSeq: number;
 };
 
 function rebuild(events: readonly GameEvent[]): GameState {
@@ -172,6 +177,8 @@ export class RoomNode {
   /** Host clock minus this device's clock (from heartbeats). */
   clockOffset = 0;
   private viewCache: RoomView | null = null;
+  /** See `RoomView.quietSeq`. */
+  private quietSeq = 0;
 
   constructor(self: Self, ports: RoomPorts) {
     this.self = self;
@@ -222,7 +229,12 @@ export class RoomNode {
       const event = { ...intent, seq: game.seq + 1, turn: game.turn };
       if (checkEvent(game, event) === null) game = applyEvent(game, event);
     }
-    this.viewCache = { game, events: this.events, pending: this.pending.map((p) => p.intent) };
+    this.viewCache = {
+      game,
+      events: this.events,
+      pending: this.pending.map((p) => p.intent),
+      quietSeq: this.quietSeq,
+    };
     return this.viewCache;
   }
 
@@ -301,6 +313,7 @@ export class RoomNode {
     this.events = [...stored.events];
     this.state = rebuild(this.events);
     this.ids = new Map(this.events.map((e) => [e.id, e.seq]));
+    this.quietSeq = this.state.seq;
   }
 
   private becomeHost(now: number): void {
@@ -661,6 +674,7 @@ export class RoomNode {
       added.push(event);
     }
     if (added.length === 0) return;
+    this.quietSeq = this.state.seq;
     this.ports.emit({ type: 'log', mode: 'append', gameId: this.gameId, events: added });
     for (const event of added) this.sendEvent(event);
     this.lastBeat = now - HEARTBEAT_MS;
@@ -782,6 +796,7 @@ export class RoomNode {
     this.ids = new Map();
     this.buffer.clear();
     this.pending = [];
+    this.quietSeq = 0;
     this.ports.emit({ type: 'log', mode: 'replace', gameId, events: [] });
   }
 
@@ -800,6 +815,7 @@ export class RoomNode {
         m.events.map((event) => ({ event })),
         now,
       );
+      this.quietSeq = this.state.seq;
     }
     this.resend(now, true);
     this.changed();
@@ -825,6 +841,7 @@ export class RoomNode {
     this.events = valid;
     this.state = state;
     this.ids = new Map(valid.map((e) => [e.id, e.seq]));
+    this.quietSeq = state.seq;
     this.buffer.clear();
     const pendingIds = new Set(this.pending.map((p) => p.intent.id));
     this.pending = [

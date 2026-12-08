@@ -33,6 +33,8 @@ export type RoomState = {
   /** The confirmed log. */
   events: readonly GameEvent[];
   pending: readonly UnsequencedEvent[];
+  /** Events up to this seq came in all at once (reload, catch-up): they never animate. */
+  quietSeq: number;
   hash: string;
   reconnecting: boolean;
   joinTimedOut: boolean;
@@ -95,6 +97,7 @@ export function createRoomStore(deps: RoomStoreDeps): UseBoundStore<StoreApi<Roo
         game: view.game,
         events: view.events,
         pending: view.pending,
+        quietSeq: view.quietSeq,
         hash: logHash(view.events),
         reconnecting: node.reconnecting(now),
         joinTimedOut: node.joinTimedOut(now),
@@ -120,6 +123,7 @@ export function createRoomStore(deps: RoomStoreDeps): UseBoundStore<StoreApi<Roo
         game: EMPTY_GAME,
         events: [],
         pending: [],
+        quietSeq: 0,
         hash: logHash([]),
         reconnecting: false,
         joinTimedOut: false,
@@ -148,6 +152,7 @@ export function createRoomStore(deps: RoomStoreDeps): UseBoundStore<StoreApi<Roo
       game: EMPTY_GAME,
       events: [],
       pending: [],
+      quietSeq: 0,
       hash: logHash([]),
       reconnecting: false,
       joinTimedOut: false,

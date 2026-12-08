@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { koOrder, type GameState, type SeatState } from '../../core/game/state';
 import { facingEdge, type Rect } from '../../core/table/layout';
 import { useT } from '../../i18n';
+import { LifeValue, SeatFxBack, SeatFxFront } from '../anim/SeatFx';
+import { useDefeating, useShake } from '../anim/hooks';
+import { useSeatDanger } from '../anim/useSeatDanger';
 import { Icon } from '../components/Icon';
 import { SeatShapeIcon } from '../components/SeatShapeIcon';
 import { seatColorVar } from '../theme/seats';
@@ -60,6 +63,12 @@ export function SeatTile({
   const live = interactive && out === null;
   const gestures = useLifeGestures({ rotation, enabled: live, onDelta });
   const id = seat.id;
+  const inner = useRef<HTMLDivElement>(null);
+  useShake(inner, id);
+  const { level, sources } = useSeatDanger(seat, game);
+  // Grey only once the defeat has played (its colours would be grey too).
+  const defeating = useDefeating(id);
+  const grey = out !== null && !defeating;
   // One unnamed commander is not worth a line; partners always show ("Thrasios + Partner").
   const unnamed = seat.commanders.length < 2 && (seat.commanders[0]?.name ?? '') === '';
   const commanders = unnamed
@@ -73,6 +82,8 @@ export function SeatTile({
       data-facing={facingEdge(rotation)}
       data-color={color.id}
       data-out={out !== null}
+      data-danger={level}
+      data-anim-seat={id}
       aria-label={t('board.seat', { name, life })}
       className="absolute touch-none select-none [-webkit-touch-callout:none]"
       style={{
@@ -90,7 +101,8 @@ export function SeatTile({
       onContextMenu={gestures.onContextMenu}
     >
       <div
-        className={`relative h-full w-full overflow-hidden rounded-seat border-2 [container-type:size] ${out === null ? '' : 'grayscale'}`}
+        ref={inner}
+        className={`relative isolate h-full w-full overflow-hidden rounded-seat border-2 [container-type:size] ${grey ? 'grayscale' : ''}`}
         style={{
           borderColor: out === null ? colorVar : 'var(--color-line)',
           background:
@@ -99,6 +111,7 @@ export function SeatTile({
               : 'var(--color-canvas)',
         }}
       >
+        <SeatFxBack seat={seat} game={game} testId={`seat-${id}`} />
         <button
           type="button"
           data-zone="minus"
@@ -146,9 +159,9 @@ export function SeatTile({
             <div className="relative">
               <p
                 data-testid={`seat-${id}-life`}
-                className="text-[clamp(2rem,min(38cqh,28cqw),11rem)] leading-none font-extrabold tabular-nums"
+                className={`text-[clamp(2rem,min(38cqh,28cqw),11rem)] leading-none font-extrabold tabular-nums ${sources.includes('life') ? 'text-danger' : ''}`}
               >
-                {life}
+                <LifeValue value={life} />
               </p>
               {pending !== null && pending !== 0 && (
                 <p
@@ -181,7 +194,7 @@ export function SeatTile({
               </p>
             </div>
           )}
-          {out === null && <SeatChips seat={seat} game={game} />}
+          {out === null && <SeatChips seat={seat} game={game} danger={sources} />}
         </div>
         {out === null && onOpen !== undefined && (
           <button
@@ -208,6 +221,7 @@ export function SeatTile({
             {t('board.revive')}
           </button>
         )}
+        <SeatFxFront seat={seat} game={game} testId={`seat-${id}`} />
         {prompt}
         {children}
       </div>

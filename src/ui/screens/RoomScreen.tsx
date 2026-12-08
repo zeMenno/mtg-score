@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { getSeat } from '../../core/game/state';
 import { getPlayerName, setPlayerName } from '../../data/device';
 import { useT } from '../../i18n';
 import { useRoom, useRoomGame } from '../../store/rooms';
+import { AnimProvider } from '../anim/AnimProvider';
+import { useDefeating } from '../anim/hooks';
 import { GameStoreProvider } from '../board/GameStoreProvider';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
@@ -50,9 +52,17 @@ export function RoomScreen({ room, display }: { room: string | null; display: bo
   }
   return (
     <GameStoreProvider store={useRoomGame}>
-      <RoomContent room={room} display={display} />
+      <RoomAnimations display={display}>
+        <RoomContent room={room} display={display} />
+      </RoomAnimations>
     </GameStoreProvider>
   );
+}
+
+/** Animations for this device: a phone's own seat gets the big ones, a TV shows the table. */
+function RoomAnimations({ display, children }: { display: boolean; children: ReactNode }) {
+  const seat = useRoom((s) => s.seat);
+  return <AnimProvider ownSeat={display ? null : seat}>{children}</AnimProvider>;
 }
 
 function RoomContent({ room, display }: { room: string | null; display: boolean }) {
@@ -69,6 +79,8 @@ function RoomContent({ room, display }: { room: string | null; display: boolean 
   }, [room, state.isHost, state.room]);
 
   const seat = state.seat === null ? undefined : getSeat(state.game, state.seat);
+  // A knocked-out player sees their defeat play on the phone view, then becomes a spectator.
+  const defeating = useDefeating(state.seat ?? 0);
   let content;
   if (state.phase === 'failed') {
     content = <StatusPanel title={t('room.createFailed')} testId="room-create-failed" retry />;
@@ -101,7 +113,7 @@ function RoomContent({ room, display }: { room: string | null; display: boolean 
     content = <Lobby />;
   } else if (display) {
     content = <DisplayView />;
-  } else if (seat?.out === null) {
+  } else if (seat?.out === null || (seat !== undefined && defeating)) {
     content = <PhoneView />;
   } else {
     content = <SpectatorView />;

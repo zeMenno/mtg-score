@@ -1,7 +1,10 @@
+import { MotionConfig } from 'motion/react';
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useLocale, useT } from '../i18n';
 import { useGame } from '../store/game';
 import { useSettings } from '../store/settings';
+import { ParticleCanvas } from './anim/ParticleCanvas';
+import { useCalm } from './anim/useCalm';
 import { PwaToast } from './components/PwaToast';
 import { THEME_META_COLOR, documentTitle } from './documentMeta';
 import { useRoute, type Route } from './router';
@@ -50,10 +53,16 @@ function useDocumentSettings(route: Route) {
   const t = useT();
   const locale = useLocale();
   const theme = useSettings((s) => s.theme);
+  const calm = useCalm();
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    // Calm mode or reduced motion: CSS turns off shake, pulsing and flying (src/ui/anim/anim.css).
+    document.documentElement.dataset.calm = String(calm);
+  }, [calm]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -88,10 +97,12 @@ export function App() {
   useDocumentSettings(route);
   // Creating a room continues on /r/<number> without a new screen.
   useFocusOnNavigate(route.name === 'room' || route.name === 'host' ? 'room' : route.name);
+  const calm = useCalm();
   return (
-    <>
+    <MotionConfig reducedMotion={calm ? 'always' : 'user'}>
       <Screen route={route} />
+      <ParticleCanvas />
       <PwaToast quiet={route.name === 'game' || route.name === 'room' || route.name === 'host'} />
-    </>
+    </MotionConfig>
   );
 }

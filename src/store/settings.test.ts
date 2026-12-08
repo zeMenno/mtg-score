@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_THRESHOLDS } from '../core/rules/danger';
 import { isTheme, loadSettings, useSettings } from './settings';
 
 describe('loadSettings', () => {
@@ -8,6 +9,10 @@ describe('loadSettings', () => {
       theme: 'dark',
       relays: [],
       autoConfirm: false,
+      calm: false,
+      sound: false,
+      vibration: true,
+      danger: DEFAULT_THRESHOLDS,
     });
   });
 
@@ -16,11 +21,25 @@ describe('loadSettings', () => {
     localStorage.setItem('mtgscore.theme', 'oled');
     localStorage.setItem('mtgscore.relays', JSON.stringify(['ws://localhost:7777']));
     localStorage.setItem('mtgscore.autoConfirm', '1');
+    localStorage.setItem('mtgscore.calm', '1');
+    localStorage.setItem('mtgscore.sound', '1');
+    localStorage.setItem('mtgscore.vibration', '0');
+    localStorage.setItem(
+      'mtgscore.danger',
+      JSON.stringify({ warning: { lifeShare: 0.5 }, critical: { poison: 8 } }),
+    );
     expect(loadSettings()).toEqual({
       language: 'nl',
       theme: 'oled',
       relays: ['ws://localhost:7777'],
       autoConfirm: true,
+      calm: true,
+      sound: true,
+      vibration: false,
+      danger: {
+        warning: { ...DEFAULT_THRESHOLDS.warning, lifeShare: 0.5 },
+        critical: { ...DEFAULT_THRESHOLDS.critical, poison: 8 },
+      },
     });
   });
 
@@ -29,11 +48,16 @@ describe('loadSettings', () => {
     localStorage.setItem('mtgscore.theme', 'neon');
     localStorage.setItem('mtgscore.relays', '[');
     localStorage.setItem('mtgscore.autoConfirm', 'yes');
+    localStorage.setItem('mtgscore.danger', '{nope');
     expect(loadSettings()).toEqual({
       language: 'auto',
       theme: 'dark',
       relays: [],
       autoConfirm: false,
+      calm: false,
+      sound: false,
+      vibration: true,
+      danger: DEFAULT_THRESHOLDS,
     });
   });
 });
@@ -73,6 +97,39 @@ describe('useSettings', () => {
     useSettings.getState().setRelays([]);
     expect(localStorage.getItem('mtgscore.relays')).toBeNull();
     expect(useSettings.getState().relays).toEqual([]);
+  });
+
+  it('persists Calm mode, sound and vibration (vibration stores only "off")', () => {
+    const s = () => useSettings.getState();
+    s().setCalm(true);
+    s().setSound(true);
+    s().setVibration(false);
+    expect([s().calm, s().sound, s().vibration]).toEqual([true, true, false]);
+    expect(localStorage.getItem('mtgscore.calm')).toBe('1');
+    expect(localStorage.getItem('mtgscore.sound')).toBe('1');
+    expect(localStorage.getItem('mtgscore.vibration')).toBe('0');
+    s().setCalm(false);
+    s().setSound(false);
+    s().setVibration(true);
+    expect([s().calm, s().sound, s().vibration]).toEqual([false, false, true]);
+    expect(localStorage.getItem('mtgscore.calm')).toBeNull();
+    expect(localStorage.getItem('mtgscore.sound')).toBeNull();
+    expect(localStorage.getItem('mtgscore.vibration')).toBeNull();
+  });
+
+  it('persists normalized danger thresholds; null resets', () => {
+    const custom = {
+      warning: { lifeShare: 0.4, commander: 12, poison: 5 },
+      critical: { lifeShare: 0.6, commander: 10, poison: 4 },
+    };
+    useSettings.getState().setDanger(custom);
+    const stored = useSettings.getState().danger;
+    // Critical can't be looser than warning.
+    expect(stored.critical).toEqual({ lifeShare: 0.4, commander: 12, poison: 5 });
+    expect(JSON.parse(localStorage.getItem('mtgscore.danger') ?? 'null')).toEqual(stored);
+    useSettings.getState().setDanger(null);
+    expect(useSettings.getState().danger).toEqual(DEFAULT_THRESHOLDS);
+    expect(localStorage.getItem('mtgscore.danger')).toBeNull();
   });
 });
 

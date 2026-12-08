@@ -13,7 +13,16 @@ const chip =
  * The small status chips under a seat's life: tokens it holds, commander damage taken per source
  * commander, commander tax and every counter that is not 0.
  */
-export function SeatChips({ seat, game }: { seat: SeatState; game: GameState }) {
+export function SeatChips({
+  seat,
+  game,
+  danger = [],
+}: {
+  seat: SeatState;
+  game: GameState;
+  /** What puts the seat in danger ('poison', commander keys): those chips glow. */
+  danger?: readonly string[];
+}) {
   const t = useT();
   const n = seat.id;
   const damage = Object.entries(seat.commanderDamage)
@@ -55,7 +64,8 @@ export function SeatChips({ seat, game }: { seat: SeatState; game: GameState }) 
       {damage.map((d) => (
         <li
           key={`${d.fromSeat}:${d.commanderIdx}`}
-          className={`${chip} text-danger`}
+          className={`${chip} text-danger ${danger.includes(`${d.fromSeat}:${d.commanderIdx}`) ? 'fx-chip-danger' : ''}`}
+          data-danger={danger.includes(`${d.fromSeat}:${d.commanderIdx}`) || undefined}
           data-testid={`seat-${n}-chip-cmdr-${d.fromSeat}-${d.commanderIdx}`}
           aria-label={t('board.cmdrChip', {
             damage: d.value,
@@ -89,7 +99,8 @@ export function SeatChips({ seat, game }: { seat: SeatState; game: GameState }) 
         return (
           <li
             key={c.key}
-            className={`${chip} ${c.key === 'poison' ? 'text-success' : ''}`}
+            className={`${chip} ${c.key === 'poison' ? 'text-success' : ''} ${c.key === 'poison' && danger.includes('poison') ? 'fx-chip-danger' : ''}`}
+            data-danger={(c.key === 'poison' && danger.includes('poison')) || undefined}
             data-testid={`seat-${n}-chip-${counterTestId(c.key)}`}
           >
             {c.key === 'poison' && <Icon name="skull" width="1em" height="1em" />}
