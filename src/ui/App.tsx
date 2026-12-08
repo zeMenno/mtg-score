@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useLocale, useT } from '../i18n';
 import { useGame } from '../store/game';
 import { useSettings } from '../store/settings';
@@ -8,9 +8,17 @@ import { useRoute, type Route } from './router';
 import { GameScreen } from './screens/GameScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { NotFoundScreen } from './screens/NotFoundScreen';
-import { RoomScreen } from './screens/RoomScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+
+// Rooms (protocol, lobby, phone and TV views) load on first use; the service worker precaches them.
+const RoomScreen = lazy(() =>
+  import('./screens/RoomScreen').then((m) => ({ default: m.RoomScreen })),
+);
+
+function RoomLoading() {
+  return <div className="min-h-dvh" role="status" aria-busy="true" data-testid="room-loading" />;
+}
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
@@ -22,8 +30,16 @@ function Screen({ route }: { route: Route }) {
       return <GameScreen />;
     case 'settings':
       return <SettingsScreen />;
+    case 'host':
     case 'room':
-      return <RoomScreen room={route.room} display={route.display} />;
+      return (
+        <Suspense fallback={<RoomLoading />}>
+          <RoomScreen
+            room={route.name === 'host' ? null : route.room}
+            display={route.name === 'room' && route.display}
+          />
+        </Suspense>
+      );
     case 'notFound':
       return <NotFoundScreen />;
   }
@@ -70,11 +86,12 @@ export function App() {
     void useGame.getState().load();
   }, []);
   useDocumentSettings(route);
-  useFocusOnNavigate(route.name === 'room' ? `room:${route.room}` : route.name);
+  // Creating a room continues on /r/<number> without a new screen.
+  useFocusOnNavigate(route.name === 'room' || route.name === 'host' ? 'room' : route.name);
   return (
     <>
       <Screen route={route} />
-      <PwaToast quiet={route.name === 'game'} />
+      <PwaToast quiet={route.name === 'game' || route.name === 'room' || route.name === 'host'} />
     </>
   );
 }

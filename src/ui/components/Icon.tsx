@@ -27,7 +27,17 @@ type IconName =
   | 'swords'
   | 'sliders'
   | 'check'
-  | 'table';
+  | 'table'
+  | 'dice'
+  | 'grip'
+  | 'up'
+  | 'down'
+  | 'lock'
+  | 'unlock'
+  | 'tv'
+  | 'phone'
+  | 'next'
+  | 'qr';
 
 const PATHS: Record<IconName, string> = {
   settings:
@@ -60,6 +70,16 @@ const PATHS: Record<IconName, string> = {
   sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6',
   check: 'M5 12l5 5L20 7',
   table: 'M3 10h18M5 10v9m14-9v9M4 6h16a1 1 0 0 1 1 1v3H3V7a1 1 0 0 1 1-1Z',
+  dice: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  lock: 'M6 11h12v10H6ZM8 11V7a4 4 0 0 1 8 0v4',
+  unlock: 'M6 11h12v10H6ZM8 11V7a4 4 0 0 1 7.5-2',
+  tv: 'M3 5h18v12H3ZM8 21h8M12 17v4',
+  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2',
+  next: 'M5 12h14M13 6l6 6-6 6',
+  qr: 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h3v3h-3ZM18 18h3v3h-3Z',
 };
 
 export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGElement>) {

@@ -55,6 +55,7 @@ describe('matchRoute', () => {
     ['/mtg-score/game', '', { name: 'game' }],
     ['/mtg-score/game/', '', { name: 'game' }],
     ['/mtg-score/settings', '', { name: 'settings' }],
+    ['/mtg-score/host', '', { name: 'host' }],
     ['/mtg-score/r/123456', '', { name: 'room', room: '123456', display: false }],
     ['/mtg-score/r/000001/', '', { name: 'room', room: '000001', display: false }],
     ['/mtg-score/r/123456', '?display', { name: 'room', room: '123456', display: true }],
@@ -90,6 +91,7 @@ describe('pathFor', () => {
       { name: 'new' },
       { name: 'game' },
       { name: 'settings' },
+      { name: 'host' },
       { name: 'room', room: '654321', display: false },
       { name: 'room', room: '654321', display: true },
     ];

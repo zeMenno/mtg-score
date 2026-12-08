@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { eliminateDraft } from '../../../core/game/drafts';
 import type { EventDraft } from '../../../core/game/log';
 import { getSeat } from '../../../core/game/state';
@@ -15,7 +15,7 @@ import { addPending, dropPending, pendingDrafts, type PanelPending } from './pen
 import { TokensTab } from './TokensTab';
 
 const TABS = ['damage', 'attack', 'counters', 'tokens'] as const;
-type Tab = (typeof TABS)[number];
+export type PanelTab = (typeof TABS)[number] | 'more';
 
 const tabClass =
   'inline-flex min-h-tap flex-1 items-center justify-center rounded-xl px-2 text-sm font-semibold aria-selected:bg-accent aria-selected:text-accent-ink';
@@ -29,15 +29,27 @@ export function SeatPanel({
   seat: id,
   rotation,
   onClose,
+  tabs = TABS,
+  title,
+  more,
+  concede = true,
 }: {
   seat: SeatId;
   rotation: number;
   onClose: () => void;
+  /** Which tabs to show, in order (phones show a subset, plus `more`). */
+  tabs?: readonly PanelTab[];
+  /** Dialog title (default: the seat's name). */
+  title?: string;
+  /** Content of the 'more' tab. */
+  more?: ReactNode;
+  /** Show the concede button. */
+  concede?: boolean;
 }) {
   const t = useT();
   const game = useBoard((s) => s.game);
   const apply = useBoard((s) => s.apply);
-  const [tab, setTab] = useState<Tab>('damage');
+  const [tab, setTab] = useState<PanelTab>(tabs[0] ?? 'damage');
   const [pending, setPending] = useState<PanelPending>({});
   const [error, setError] = useState(false);
   const [conceding, setConceding] = useState(false);
@@ -59,7 +71,7 @@ export function SeatPanel({
 
   return (
     <Dialog
-      title={name}
+      title={title ?? name}
       onClose={close}
       closeLabel={t('panel.close')}
       testId="seat-panel"
@@ -95,14 +107,16 @@ export function SeatPanel({
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                className={buttonClass.ghost}
-                onClick={() => setConceding(true)}
-                data-testid="panel-concede"
-              >
-                {t('panel.concede')}
-              </button>
+              {concede && (
+                <button
+                  type="button"
+                  className={buttonClass.ghost}
+                  onClick={() => setConceding(true)}
+                  data-testid="panel-concede"
+                >
+                  {t('panel.concede')}
+                </button>
+              )}
               <span
                 className="flex-1 text-sm text-ink-muted"
                 data-testid="panel-pending"
@@ -142,7 +156,7 @@ export function SeatPanel({
           aria-label={t('panel.tabs')}
           className="flex gap-1 rounded-2xl bg-raised p-1"
         >
-          {TABS.map((name) => (
+          {tabs.map((name) => (
             <button
               key={name}
               type="button"
@@ -179,6 +193,7 @@ export function SeatPanel({
             />
           )}
           {tab === 'tokens' && <TokensTab game={game} seat={seat} onApply={run} />}
+          {tab === 'more' && more}
         </div>
         {error && (
           <p role="alert" className="text-sm text-danger" data-testid="panel-error">

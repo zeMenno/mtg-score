@@ -7,6 +7,19 @@ import { useGame } from '../store/game';
 import { loadSettings, useSettings } from '../store/settings';
 import { App } from './App';
 
+// Rooms run over an in-memory transport that never connects (no WebRTC in jsdom).
+vi.mock('../net/trystero', () => ({
+  createTrysteroTransport: () => ({
+    join: () => undefined,
+    leave: () => undefined,
+    send: () => undefined,
+    onMessage: () => () => undefined,
+    onPeerJoin: () => () => undefined,
+    onPeerLeave: () => () => undefined,
+    peers: () => [],
+  }),
+}));
+
 function renderAt(path: string) {
   window.history.replaceState(null, '', path);
   return render(<App />);
@@ -37,23 +50,36 @@ describe('App routing', () => {
     ['/r/123456', 'room-screen', 'Room 123456 · MTG Score'],
     ['/r/12345', 'not-found-screen', 'Page not found · MTG Score'],
     ['/whatever', 'not-found-screen', 'Page not found · MTG Score'],
-  ])('%s renders %s', (path, testId, title) => {
+  ])('%s renders %s', async (path, testId, title) => {
     renderAt(path);
-    expect(screen.getByTestId(testId)).toBeInTheDocument();
+    // The room screen loads lazily; the others render at once (/game moves on to /new after).
+    const element =
+      testId === 'room-screen' ? await screen.findByTestId(testId) : screen.getByTestId(testId);
+    expect(element).toBeInTheDocument();
     expect(document.title).toBe(title);
   });
 
-  it('shows the room number and display role', () => {
+  it('shows the room number and display role', async () => {
     renderAt('/r/654321?display');
-    expect(screen.getByTestId('room-number')).toHaveTextContent('654321');
+    expect(await screen.findByTestId('room-number')).toHaveTextContent('654321');
     expect(screen.getByTestId('room-screen')).toHaveAttribute('data-role', 'display');
     expect(screen.getByTestId('room-display-badge')).toBeInTheDocument();
   });
 
-  it('marks a normal room link as the player role', () => {
+  it('marks a normal room link as the player role', async () => {
     renderAt('/r/654321');
-    expect(screen.getByTestId('room-screen')).toHaveAttribute('data-role', 'player');
+    expect(await screen.findByTestId('room-screen')).toHaveAttribute('data-role', 'player');
     expect(screen.queryByTestId('room-display-badge')).not.toBeInTheDocument();
+  });
+
+  it('/host asks for a name, then creates a room', async () => {
+    renderAt('/host');
+    expect(await screen.findByTestId('room-name-form')).toBeInTheDocument();
+    expect(document.title).toBe('Create a room · MTG Score');
+    await userEvent.type(screen.getByTestId('room-name-input'), 'Menno');
+    await userEvent.click(screen.getByTestId('room-join-player'));
+    expect(await screen.findByTestId('room-creating')).toBeInTheDocument();
+    expect(localStorage.getItem('mtgscore.playerName')).toBe('Menno');
   });
 
   it('navigates between screens and focuses the new heading', async () => {
@@ -108,13 +134,13 @@ describe('home: join a room', () => {
     expect(input).toHaveAttribute('aria-invalid', 'false');
     await userEvent.click(submit);
     expect(window.location.pathname).toBe('/r/123456');
-    expect(screen.getByTestId('room-number')).toHaveTextContent('123456');
+    expect(await screen.findByTestId('room-number')).toHaveTextContent('123456');
   });
 
   it('submits with Enter', async () => {
     renderAt('/');
     await userEvent.type(screen.getByTestId('home-join-input'), '000042{Enter}');
-    expect(screen.getByTestId('room-number')).toHaveTextContent('000042');
+    expect(await screen.findByTestId('room-number')).toHaveTextContent('000042');
   });
 
   it('ignores Enter or a forced submit with an incomplete number', async () => {

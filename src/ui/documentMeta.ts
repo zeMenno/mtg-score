@@ -17,6 +17,8 @@ export function documentTitle(route: Route, t: TFunction): string {
       return `${t('game.title')} · ${app}`;
     case 'settings':
       return `${t('settings.title')} · ${app}`;
+    case 'host':
+      return `${t('room.createTitle')} · ${app}`;
     case 'room':
       return `${t('room.title', { room: route.room })} · ${app}`;
     case 'notFound':

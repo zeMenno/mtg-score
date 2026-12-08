@@ -9,6 +9,9 @@ describe('prefs', () => {
       relays: 'mtgscore.relays',
       iosHintDismissed: 'mtgscore.iosHintDismissed',
       autoConfirm: 'mtgscore.autoConfirm',
+      deviceId: 'mtgscore.deviceId',
+      playerName: 'mtgscore.playerName',
+      roomNumbers: 'mtgscore.roomNumbers',
     });
   });
 

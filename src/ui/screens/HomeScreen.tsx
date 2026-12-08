@@ -65,6 +65,13 @@ export function HomeScreen() {
           <p className="text-center text-sm text-ink-muted">{t('home.newGameHint')}</p>
         </section>
 
+        <section className={`${cardClass} flex flex-col gap-3`}>
+          <Link to="/host" className={buttonClass.secondary} data-testid="home-create-room">
+            {t('home.createRoom')}
+          </Link>
+          <p className="text-center text-sm text-ink-muted">{t('home.createRoomHint')}</p>
+        </section>
+
         <section className={cardClass} aria-labelledby={`${inputId}-heading`}>
           <h2 id={`${inputId}-heading`} className="mb-1 text-seat font-semibold">
             {t('home.joinRoom')}

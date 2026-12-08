@@ -13,6 +13,15 @@ export const PREF_KEYS = {
   iosHintDismissed: 'mtgscore.iosHintDismissed',
   /** '1' = knockout and game-end suggestions confirm themselves after the 3-second countdown. */
   autoConfirm: 'mtgscore.autoConfirm',
+  /** This device's stable id in rooms (generated once; e2e tests may seed it). */
+  deviceId: 'mtgscore.deviceId',
+  /** The player name this device uses in rooms. */
+  playerName: 'mtgscore.playerName',
+  /**
+   * Test seam: a JSON array of room numbers to use (in order) before random ones, so e2e tests
+   * can force a room-number collision. Never written by the app except to consume entries.
+   */
+  roomNumbers: 'mtgscore.roomNumbers',
 } as const;
 
 export type PrefKey = (typeof PREF_KEYS)[keyof typeof PREF_KEYS];

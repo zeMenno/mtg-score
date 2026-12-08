@@ -31,6 +31,8 @@ export type GameRecord = {
    * Device-local and not indexed, so adding it (P2) needed no schema version.
    */
   dismissed?: Record<string, string>;
+  /** Room number for a game played in a room (P3); absent for shared-tablet games. Not indexed. */
+  room?: string;
 };
 
 export type EventRow = GameEvent & { gameId: string };

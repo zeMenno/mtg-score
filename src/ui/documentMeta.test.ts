@@ -11,6 +11,7 @@ describe('documentTitle', () => {
     expect(documentTitle({ name: 'room', room: '123456', display: true }, t)).toBe(
       'Kamer 123456 · MTG Score',
     );
+    expect(documentTitle({ name: 'host' }, t)).toBe('Kamer maken · MTG Score');
     expect(documentTitle({ name: 'notFound', path: '/x' }, t)).toBe(
       'Pagina niet gevonden · MTG Score',
     );

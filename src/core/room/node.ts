@@ -271,7 +271,12 @@ export class RoomNode {
   join(now: number, stored: Stored | null = null): void {
     this.status = 'joining';
     this.startedAt = now;
-    if (stored !== null) this.restore(stored);
+    if (stored !== null) {
+      this.restore(stored);
+      // Whoever hosts now answers; the stored log only makes catching up quick.
+      this.hostId = null;
+      this.epoch = 0;
+    }
     this.lastHello = Number.NEGATIVE_INFINITY;
     this.sayHello(now, false);
     this.changed();
@@ -925,23 +930,25 @@ export class RoomNode {
    * a guest shows them as pending and sends them as intents. False when they are not allowed now.
    */
   submit(drafts: readonly EventDraft[], now: number): boolean {
-    if (this.status !== 'connected' || this.gameId === null || drafts.length === 0) return false;
+    return this.submitIds(drafts, now) !== null;
+  }
+
+  /** Like `submit`, returning the ids of the new events (for undo toasts), or null. */
+  submitIds(drafts: readonly EventDraft[], now: number): string[] | null {
+    if (this.status !== 'connected' || this.gameId === null || drafts.length === 0) return null;
     const requester = this.requester(this.self.id);
     const actor = requester === null ? null : actorFor(requester);
-    if (requester === null || actor === null) return false;
+    if (requester === null || actor === null) return null;
     // Check the whole batch against what this device shows.
     let game = this.view().game;
     const intents: UnsequencedEvent[] = [];
+    const mode = (this.meta as RoomMeta).mode;
     for (const draft of drafts) {
-      const intent = prepareEvent(
-        { ...draft, actor },
-        { id: this.ports.newId(), at: now },
-        game.turn,
-      );
+      const stamp = { id: this.ports.newId(), at: now };
+      const intent = prepareEvent({ ...draft, actor }, stamp, game.turn);
       const event = { ...intent, seq: game.seq + 1 };
-      const mode = (this.meta as RoomMeta).mode;
-      if (!checkPermission(game, event, requester, mode).allowed) return false;
-      if (checkEvent(game, event) !== null) return false;
+      if (!checkPermission(game, event, requester, mode).allowed) return null;
+      if (checkEvent(game, event) !== null) return null;
       game = applyEvent(game, event);
       intents.push(intent);
     }
@@ -955,7 +962,7 @@ export class RoomNode {
       }
     }
     this.changed();
-    return true;
+    return intents.map((i) => i.id);
   }
 
   /** A lobby request of this device (the host applies it directly). */

@@ -13,6 +13,8 @@ export type Route =
   | { name: 'new' }
   | { name: 'game' }
   | { name: 'settings' }
+  /** Create a room: this device hosts it (becomes /r/<number> once it has a number). */
+  | { name: 'host' }
   | { name: 'room'; room: string; display: boolean }
   | { name: 'notFound'; path: string };
 
@@ -52,6 +54,7 @@ export function matchRoute(pathname: string, search: string, base: string): Rout
   if (path === '/new') return { name: 'new' };
   if (path === '/game') return { name: 'game' };
   if (path === '/settings') return { name: 'settings' };
+  if (path === '/host') return { name: 'host' };
 
   const room = /^\/r\/([^/]+)$/.exec(path)?.[1];
   if (room !== undefined && isRoomNumber(room)) {
@@ -71,6 +74,8 @@ export function pathFor(route: Exclude<Route, { name: 'notFound' }>): string {
       return '/game';
     case 'settings':
       return '/settings';
+    case 'host':
+      return '/host';
     case 'room':
       return `/r/${route.room}${route.display ? '?display' : ''}`;
   }
