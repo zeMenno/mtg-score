@@ -113,6 +113,7 @@ Enforcement, two independent layers:
 | `mtgscore.theme`            | `dark` \| `oled`                                              | `<html data-theme>`         |
 | `mtgscore.relays`           | JSON array of `ws://`/`wss://` URLs (absent = default relays) | P3 signalling; e2e seeds it |
 | `mtgscore.iosHintDismissed` | `1`                                                           | install hint                |
+| `mtgscore.autoConfirm`      | `1` (absent = off)                                            | knockout auto-confirm       |
 
 Access goes through `src/data/prefs.ts` (never throws when storage is unavailable). Games,
 roster, decks and stats go to IndexedDB (Dexie) from P1.
@@ -143,6 +144,35 @@ UI input ──► store action ──► EventDraft ──► core appendLocal 
   pending life input; writes go through one promise queue so they land in order. `savedSeq` /
   `writing` (rendered as `data-saved-seq` / `data-writing` on `game-screen`) tell tests and UI
   when everything is on disk.
+
+## Commander rules (P2)
+
+- **State v2** (`STATE_VERSION = 2`, older snapshots are ignored and the log replayed): per seat
+  `commanderDamage` (key `cmdrKey(fromSeat, commanderIdx)` = `"2:1"`), `counters` (keys
+  `poison|energy|experience|rad|tickets|storm`, `mana:<W|U|B|R|G|C>`, `tax:<idx>`,
+  `custom:<id>`), `customCounters` (key → name), `citysBlessing`, `speed`, `out` (knockout);
+  game-wide `monarch`, `initiative`, `dayNight`. Records drop entries that return to 0, so undo
+  gives back an identical state.
+- **Additive events** (`life/changed`, `cmdr/damage`, `counter/changed`, `table/action`) toggle
+  a delta. `cmdr/damage` changes damage and life in one event. Counters and commander damage
+  never go below 0: a new event or a revert that would do that is rejected with `range`.
+- **Register events** (`token/moved`, `counter/named`, `player/eliminated`, `player/revived`;
+  `src/core/game/registers.ts`) set a slot (the Monarch, Bas's speed, Kim being out …). A slot
+  always holds the value of its newest event that is not undone, so undo and redo work in any
+  order. `token/moved` carries `from` (rejected as `stale` when it no longer matches).
+- **Table actions** expand inside the reducer (`tableAction.ts`). The expansion is stored on the
+  log entry (`LogEntry.changes`) because it depends on who was still in the game at that moment.
+  Eliminated targets lose nothing and add nothing to drain/lifelink gains.
+- **Rules engine** (`src/core/rules/knockout.ts`): `suggestions(state)` (knockouts by cause
+  commander > poison > life, then last player standing), `pendingSuggestions(state, dismissals)`
+  (the end only once no knockout waits), `pruneDismissals`, `dismissNew` and `confirmDraft`.
+  Suggestions are never applied by the reducer. "Not yet" dismissals (key → condition signature)
+  live in the store and on the game record (`games.dismissed`, device-local).
+- **UI**: `SeatPanel` (dialog turned to face the seat) with tabs for damage taken, attack plus
+  table actions, counters, and tokens. Number changes stay pending until Apply or close, then
+  become one event each. `TablePanel` handles day/night, token holders and auto-confirm
+  (`mtgscore.autoConfirm`). `SeatKnockoutPrompt` and `EndGamePrompt` run on
+  `useConfirmCountdown`.
 
 ## i18n
 

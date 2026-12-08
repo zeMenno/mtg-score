@@ -7,7 +7,7 @@ import { commanderName, commanderOf, counterLabel } from './commanderText';
 import { counterTestId } from './seatText';
 
 const chip =
-  'inline-flex items-center gap-[0.25em] rounded-full bg-black/35 px-[0.5em] py-[0.1em] font-semibold tabular-nums';
+  'inline-flex max-w-[70cqw] items-center gap-[0.25em] overflow-hidden rounded-full bg-black/35 px-[0.5em] py-[0.1em] font-semibold whitespace-nowrap tabular-nums';
 
 /**
  * The small status chips under a seat's life: tokens it holds, commander damage taken per source

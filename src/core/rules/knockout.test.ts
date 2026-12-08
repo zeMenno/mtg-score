@@ -87,6 +87,15 @@ describe('knockout thresholds', () => {
     ]);
   });
 
+  it('two lethal partners are listed in commander order', () => {
+    const game = startedGame(2, 99, [[], PARTNERS]);
+    const state = after([cmdr(1, 2, 1, 22, T), cmdr(1, 2, 0, 21, T)], game);
+    const [ko] = suggestions(state) as KnockoutSuggestion[];
+    expect(ko?.conditions.map((c) => (c.cause === 'commander' ? c.commanderIdx : -1))).toEqual([
+      0, 1,
+    ]);
+  });
+
   it('20 + 20 from two different players is not lethal', () => {
     const state = after([cmdr(1, 2, 0, 20, T), cmdr(1, 3, 0, 20, T)], startedGame(3, 99));
     expect(suggestions(state)).toEqual([]);

@@ -12,6 +12,8 @@ type DialogProps = {
   testId?: string;
   closeTestId?: string;
   children: ReactNode;
+  /** Fixed area under the scrolling content (actions that must stay in view). */
+  footer?: ReactNode;
   /** Wider panel (history, roster). */
   wide?: boolean;
   /**
@@ -36,6 +38,7 @@ export function Dialog({
   testId,
   closeTestId,
   children,
+  footer,
   wide = false,
   rotation = 0,
 }: DialogProps) {
@@ -112,6 +115,7 @@ export function Dialog({
           </button>
         </div>
         <div className="overflow-y-auto p-5">{children}</div>
+        {footer !== undefined && <div className="border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
   );

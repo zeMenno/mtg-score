@@ -151,6 +151,12 @@ describe('speed', () => {
     expect(seatOf(game.state, 1).speed).toBe(4);
   });
 
+  it('undoing the only speed change returns to 0', () => {
+    let game = play([speedDraft(startedGame(2).state, 2, 3, T)], startedGame(2));
+    game = play([revert(lastId(game))], game);
+    expect(seatOf(game.state, 2).speed).toBe(0);
+  });
+
   it('clamps drafts to 0–4', () => {
     const { state } = startedGame(2);
     expect(speedDraft(state, 1, 9, T).payload).toMatchObject({ from: 0, to: 4 });

@@ -128,3 +128,114 @@ export async function pausedClock(page: Page): Promise<void> {
   await page.clock.install({ time: start });
   await page.clock.pauseAt(start + 1000);
 }
+
+// ---- P2: seat panel, table panel, knockouts ----
+
+export type PanelTab = 'damage' | 'attack' | 'counters' | 'tokens';
+
+/** Opens a seat's panel (optionally on a tab) and returns it. */
+export async function openPanel(page: Page, n: number, tab?: PanelTab): Promise<Locator> {
+  await page.getByTestId(`seat-${n}-open`).click();
+  const panel = page.getByTestId('seat-panel');
+  await expect(panel).toBeVisible();
+  if (tab !== undefined) await panel.getByTestId(`panel-tab-${tab}`).click();
+  return panel;
+}
+
+/** Taps a stepper's − or + `times` times (test id of the stepper row). */
+export async function step(
+  scope: Page | Locator,
+  testId: string,
+  zone: 'plus' | 'minus',
+  times = 1,
+): Promise<void> {
+  const button = scope.getByTestId(`${testId}-${zone}`);
+  for (let i = 0; i < times; i++) await button.click();
+}
+
+/** Closes the seat panel (which applies pending changes) and waits until it is gone. */
+export async function closePanel(page: Page): Promise<void> {
+  await page.getByTestId('panel-close').click();
+  await expect(page.getByTestId('seat-panel')).toHaveCount(0);
+}
+
+/** Adds commander damage from the defender's panel and closes it. */
+export async function commanderDamage(
+  page: Page,
+  target: number,
+  from: number,
+  amount: number,
+  commanderIdx = 0,
+): Promise<void> {
+  const panel = await openPanel(page, target, 'damage');
+  await step(
+    panel,
+    `panel-dmg-${from}-${commanderIdx}`,
+    amount > 0 ? 'plus' : 'minus',
+    Math.abs(amount),
+  );
+  await closePanel(page);
+}
+
+/** Changes a counter in a seat's panel and closes it. */
+export async function changeCounter(
+  page: Page,
+  n: number,
+  testId: string,
+  delta: number,
+): Promise<void> {
+  const panel = await openPanel(page, n, 'counters');
+  await step(panel, testId, delta > 0 ? 'plus' : 'minus', Math.abs(delta));
+  await closePanel(page);
+}
+
+export async function openTable(page: Page): Promise<Locator> {
+  await page.getByTestId('game-table').click();
+  const panel = page.getByTestId('table-panel');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+export async function closeTable(page: Page): Promise<void> {
+  await page.getByTestId('table-close').click();
+  await expect(page.getByTestId('table-panel')).toHaveCount(0);
+}
+
+/** Commits a life change by tapping and letting the pause pass (on a paused clock). */
+export async function lifeChange(page: Page, n: number, delta: number): Promise<void> {
+  await tap(page, n, delta < 0 ? 'minus' : 'plus', Math.abs(delta));
+  await page.clock.runFor(1200);
+  await waitCommitted(page);
+}
+
+export const koPrompt = (page: Page, n: number): Locator => page.getByTestId(`seat-${n}-ko-prompt`);
+
+/** Turns auto-confirm on or off through the table panel. */
+export async function setAutoConfirm(page: Page, on: boolean): Promise<void> {
+  const panel = await openTable(page);
+  const box = panel.getByTestId('table-autoconfirm');
+  if (on) await box.check();
+  else await box.uncheck();
+  await closeTable(page);
+}
+
+/** Starts a game with commanders: `commanders[i]` = seat i+1's names (two = partners). */
+export async function newCommanderGame(
+  page: Page,
+  options: NewGameOptions & { commanders?: readonly (readonly string[])[] },
+): Promise<void> {
+  await page.goto(app());
+  await page.getByTestId('home-new-game').click();
+  await expect(page.getByTestId('setup-screen')).toBeVisible();
+  await fillSetup(page, options);
+  for (const [i, names] of (options.commanders ?? []).entries()) {
+    const n = i + 1;
+    if (names[0] !== undefined) await page.getByTestId(`setup-seat-${n}-commander`).fill(names[0]);
+    if (names.length > 1) {
+      await page.getByTestId(`setup-seat-${n}-partner-add`).click();
+      await page.getByTestId(`setup-seat-${n}-partner`).fill(names[1] as string);
+    }
+  }
+  await page.getByTestId('setup-start').click();
+  await expect(page.getByTestId('game-screen')).toBeVisible();
+}

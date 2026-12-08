@@ -164,7 +164,7 @@
   "board.table": "Table",
   "board.open": "{name}: commander damage, counters and tokens",
   "board.cmdrChip": "{damage} commander damage from {source}",
-  "board.taxChip": "Commander tax {commander}: {tax}",
+  "board.taxChip": "Tax {commander}: {tax}",
   "board.counterChip": "{counter}: {value}",
   "board.speedChip": "Speed {speed}",
   "board.out": "Out · #{order}",

@@ -66,57 +66,8 @@ export function SeatPanel({
       closeTestId="panel-close"
       rotation={rotation}
       wide
-    >
-      <div className="flex flex-col gap-4" data-seat={id}>
-        <div
-          role="tablist"
-          aria-label={t('panel.tabs')}
-          className="flex gap-1 rounded-2xl bg-raised p-1"
-        >
-          {TABS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              className={tabClass}
-              onClick={() => setTab(name)}
-              data-testid={`panel-tab-${name}`}
-            >
-              {t(`panel.tab.${name}`)}
-            </button>
-          ))}
-        </div>
-        <div role="tabpanel" data-testid={`panel-${tab}`}>
-          {tab === 'damage' && (
-            <DamageTab game={game} seat={seat} pending={pending} onChange={change} />
-          )}
-          {tab === 'attack' && (
-            <AttackTab
-              game={game}
-              seat={seat}
-              pending={pending}
-              onChange={change}
-              onAction={(draft) => run([draft])}
-            />
-          )}
-          {tab === 'counters' && (
-            <CountersTab
-              seat={seat}
-              pending={pending}
-              onChange={change}
-              onApply={run}
-              onRemoved={(key) => setPending((p) => dropPending(p, key))}
-            />
-          )}
-          {tab === 'tokens' && <TokensTab game={game} seat={seat} onApply={run} />}
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-danger" data-testid="panel-error">
-            {t('panel.rejected')}
-          </p>
-        )}
-        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface pt-3">
+      footer={
+        <div className="flex flex-wrap items-center gap-2">
           {conceding ? (
             <div
               className="flex w-full flex-wrap items-center gap-2"
@@ -183,6 +134,57 @@ export function SeatPanel({
             </>
           )}
         </div>
+      }
+    >
+      <div className="flex flex-col gap-4" data-seat={id}>
+        <div
+          role="tablist"
+          aria-label={t('panel.tabs')}
+          className="flex gap-1 rounded-2xl bg-raised p-1"
+        >
+          {TABS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={tab === name}
+              className={tabClass}
+              onClick={() => setTab(name)}
+              data-testid={`panel-tab-${name}`}
+            >
+              {t(`panel.tab.${name}`)}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" data-testid={`panel-${tab}`}>
+          {tab === 'damage' && (
+            <DamageTab game={game} seat={seat} pending={pending} onChange={change} />
+          )}
+          {tab === 'attack' && (
+            <AttackTab
+              game={game}
+              seat={seat}
+              pending={pending}
+              onChange={change}
+              onAction={(draft) => run([draft])}
+            />
+          )}
+          {tab === 'counters' && (
+            <CountersTab
+              seat={seat}
+              pending={pending}
+              onChange={change}
+              onApply={run}
+              onRemoved={(key) => setPending((p) => dropPending(p, key))}
+            />
+          )}
+          {tab === 'tokens' && <TokensTab game={game} seat={seat} onApply={run} />}
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger" data-testid="panel-error">
+            {t('panel.rejected')}
+          </p>
+        )}
       </div>
     </Dialog>
   );

@@ -164,7 +164,7 @@
   "board.table": "Tafel",
   "board.open": "{name}: commanderschade, counters en tokens",
   "board.cmdrChip": "{damage} commanderschade van {source}",
-  "board.taxChip": "Commanderbelasting {commander}: {tax}",
+  "board.taxChip": "Belasting {commander}: {tax}",
   "board.counterChip": "{counter}: {value}",
   "board.speedChip": "Snelheid {speed}",
   "board.out": "Uit · #{order}",
