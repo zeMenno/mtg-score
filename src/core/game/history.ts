@@ -37,6 +37,8 @@ type ItemBase = {
   active: boolean;
   /** Whether tapping it may revert it now (undo, or redo for an undo line). */
   revertible: boolean;
+  /** Rooms: the host made this change for someone else ("changed by host"). */
+  byHost: boolean;
 };
 
 export type HistoryItem =
@@ -70,6 +72,14 @@ export type HistoryItem =
       previous: string | null;
     })
   | (ItemBase & { kind: 'token'; move: TokenMove })
+  | (ItemBase & {
+      kind: 'turn';
+      from: SeatId;
+      to: SeatId;
+      extra: boolean;
+      /** The turn number that started. */
+      turnAfter: number;
+    })
   | (ItemBase & {
       kind: 'eliminated';
       seat: SeatId;
@@ -163,6 +173,14 @@ function describe(before: GameState, after: GameState, event: GameEvent): Detail
     }
     case 'token/moved':
       return { kind: 'token', move: event.payload };
+    case 'turn/passed':
+      return {
+        kind: 'turn',
+        from: event.payload.from,
+        to: event.payload.to,
+        extra: event.payload.extra === true,
+        turnAfter: after.turn,
+      };
     case 'player/eliminated':
       return {
         kind: 'eliminated',
@@ -206,7 +224,7 @@ function describe(before: GameState, after: GameState, event: GameEvent): Detail
       };
     }
     default:
-      // Setup events are summarised by "game started"; turns and timers get lines in P3.
+      // Setup events are summarised by "game started"; chess-clock timers get lines in P5.
       return null;
   }
 }
@@ -230,6 +248,7 @@ export function buildHistory(events: readonly GameEvent[]): HistoryItem[] {
       seq: event.seq,
       at: event.at,
       turn: event.turn,
+      byHost: event.byHost === true,
       active: entry === undefined || isEntryActive(entry),
       revertible: canRevert(final, event.id),
     };

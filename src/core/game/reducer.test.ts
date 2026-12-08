@@ -439,7 +439,7 @@ describe('common checks', () => {
   });
 
   it.each(EVENT_TYPES.filter((t) => !(IMPLEMENTED_EVENT_TYPES as readonly string[]).includes(t)))(
-    '%s is typed but not implemented until P3',
+    '%s is typed but not implemented until P5',
     (type) => {
       const { state } = startedGame(2);
       const draft = { type, actor: TABLE_ACTOR, payload: {} } as unknown as EventDraft;

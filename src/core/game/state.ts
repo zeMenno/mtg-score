@@ -12,8 +12,9 @@ import type {
  * Bump when the shape of `GameState` changes: stored snapshots with another version are ignored
  * and the game is rebuilt by replaying its full log.
  * v2 (P2): commander damage, counters, custom counters, tokens, knockouts, table action effects.
+ * v3 (P3): turns (active seat, turn start).
  */
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export type GamePhase = 'empty' | 'setup' | 'playing' | 'ended';
 
@@ -83,7 +84,12 @@ export type GameState = {
   seats: readonly SeatState[];
   /** Seq of the last applied event (0 = nothing applied). */
   seq: number;
+  /** Turn number: 1 when the game starts, +1 for every `turn/passed` (also extra turns). */
   turn: number;
+  /** The seat whose turn it is (null before the game starts). */
+  activeSeat: SeatId | null;
+  /** When the current turn started (`at` of its `turn/passed`, or of `game/started`). */
+  turnStartedAt: number | null;
   createdAt: number | null;
   startedAt: number | null;
   endedAt: number | null;
@@ -107,6 +113,8 @@ export function initialState(): GameState {
     seats: [],
     seq: 0,
     turn: 0,
+    activeSeat: null,
+    turnStartedAt: null,
     createdAt: null,
     startedAt: null,
     endedAt: null,
@@ -180,4 +188,18 @@ export function koOrder(state: GameState, seat: SeatId): number | null {
   const own = getSeat(state, seat)?.out;
   if (own == null) return null;
   return state.seats.filter((s) => s.out !== null && s.out.seq <= own.seq).length;
+}
+
+/**
+ * The seat after `from` in seat order that is still in the game (wrapping around), `from` itself
+ * when it is the only one left, or null when nobody is left.
+ */
+export function nextAliveSeat(state: GameState, from: SeatId): SeatId | null {
+  const ids = state.seats.map((s) => s.id).sort((a, b) => a - b);
+  const start = ids.indexOf(from);
+  for (let i = 1; i <= ids.length; i++) {
+    const id = ids[(start + i) % ids.length] as SeatId;
+    if (isAlive(getSeat(state, id) as SeatState)) return id;
+  }
+  return null;
 }

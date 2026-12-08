@@ -2,7 +2,7 @@ import { dayNightDraft, seatTokenDraft } from '../../core/game/drafts';
 import { isAlive } from '../../core/game/state';
 import { TABLE_ACTOR, type SeatId, type SeatToken } from '../../core/game/types';
 import { useT } from '../../i18n';
-import { useGame } from '../../store/game';
+import { useBoard } from './gameStore';
 import { useSettings } from '../../store/settings';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
@@ -15,8 +15,8 @@ const option =
 /** Table-wide things: day/night, who holds the Monarch and the Initiative, auto-confirm. */
 export function TablePanel({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const game = useGame((s) => s.game);
-  const apply = useGame((s) => s.apply);
+  const game = useBoard((s) => s.game);
+  const apply = useBoard((s) => s.apply);
   const autoConfirm = useSettings((s) => s.autoConfirm);
   const setAutoConfirm = useSettings((s) => s.setAutoConfirm);
 

@@ -124,6 +124,14 @@ function baseText(item: Base, seats: readonly SeatState[], t: TFunction, totals:
       });
     case 'revived':
       return t('history.revived', { name: nameOf(seats, item.seat, t) });
+    case 'turn':
+      return item.extra
+        ? t('history.extraTurn', { name: nameOf(seats, item.from, t), turn: item.turnAfter })
+        : t('history.turnPassed', {
+            name: nameOf(seats, item.from, t),
+            next: nameOf(seats, item.to, t),
+            turn: item.turnAfter,
+          });
     case 'tableAction': {
       const text = t(`history.${item.action}`, {
         name: nameOf(seats, item.from, t),

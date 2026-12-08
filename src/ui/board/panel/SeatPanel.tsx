@@ -4,7 +4,7 @@ import type { EventDraft } from '../../../core/game/log';
 import { getSeat } from '../../../core/game/state';
 import { TABLE_ACTOR, type SeatId } from '../../../core/game/types';
 import { useT } from '../../../i18n';
-import { useGame } from '../../../store/game';
+import { useBoard } from '../gameStore';
 import { Dialog } from '../../components/Dialog';
 import { buttonClass } from '../../components/styles';
 import { seatName } from '../seatText';
@@ -35,8 +35,8 @@ export function SeatPanel({
   onClose: () => void;
 }) {
   const t = useT();
-  const game = useGame((s) => s.game);
-  const apply = useGame((s) => s.apply);
+  const game = useBoard((s) => s.game);
+  const apply = useBoard((s) => s.apply);
   const [tab, setTab] = useState<Tab>('damage');
   const [pending, setPending] = useState<PanelPending>({});
   const [error, setError] = useState(false);

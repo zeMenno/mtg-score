@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { buildHistory } from '../../core/game/history';
 import { useT } from '../../i18n';
-import { useGame } from '../../store/game';
+import { useBoard } from './gameStore';
 import { Dialog } from '../components/Dialog';
 import { buttonClass } from '../components/styles';
 import { historyText } from './historyText';
@@ -22,9 +22,9 @@ function formatTime(at: number, locale: string): string {
  */
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const events = useGame((s) => s.events);
-  const seats = useGame((s) => s.game.seats);
-  const revert = useGame((s) => s.revert);
+  const events = useBoard((s) => s.events);
+  const seats = useBoard((s) => s.game.seats);
+  const revert = useBoard((s) => s.revert);
   const [asking, setAsking] = useState<string | null>(null);
   const items = useMemo(() => buildHistory(events), [events]);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -65,8 +65,11 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                 onClick={() => setAsking(open ? null : item.id)}
                 className="flex min-h-tap w-full items-center gap-3 rounded-xl px-3 py-2 text-left enabled:hover:bg-raised disabled:cursor-default"
               >
-                <span className="w-16 shrink-0 text-sm text-ink-muted tabular-nums">
-                  {formatTime(item.at, locale)}
+                <span className="flex w-16 shrink-0 flex-col text-sm text-ink-muted tabular-nums">
+                  <span data-testid="history-entry-turn">
+                    {t('history.turnPrefix', { turn: item.turn })} ·
+                  </span>
+                  <span>{formatTime(item.at, locale)}</span>
                 </span>
                 <span
                   className={`flex-1 ${item.active ? '' : 'text-ink-muted line-through'}`}
@@ -74,6 +77,14 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                 >
                   {text}
                 </span>
+                {item.byHost && (
+                  <span
+                    className="rounded-full bg-raised px-2 py-0.5 text-xs text-warning"
+                    data-testid="history-entry-byhost"
+                  >
+                    {t('history.byHost')}
+                  </span>
+                )}
                 {!item.active && (
                   <span
                     className="rounded-full bg-raised px-2 py-0.5 text-xs text-ink-muted"

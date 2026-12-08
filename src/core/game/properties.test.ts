@@ -26,6 +26,7 @@ import {
   reviveDraft,
   seatTokenDraft,
   speedDraft,
+  passTurnDraft,
   tableActionDraft,
   taxDraft,
   toggleDayNightDraft,
@@ -61,6 +62,7 @@ type Command =
   | { kind: 'revive'; seat: number }
   | { kind: 'confirm'; pick: number }
   | { kind: 'table'; action: number; from: number; mask: number; amount: number }
+  | { kind: 'pass'; extra: boolean }
   | { kind: 'undo' }
   | { kind: 'revert'; pick: number }
   | { kind: 'end'; winner: number | null };
@@ -140,6 +142,13 @@ const commandArb: fc.Arbitrary<Command> = fc.oneof(
       from: seatArb,
       mask: fc.nat({ max: 255 }),
       amount: fc.integer({ min: 1, max: 12 }),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('pass' as const),
+      extra: fc.constantFrom(false, false, false, true),
     }),
   },
   { weight: 2, arbitrary: fc.constant({ kind: 'undo' as const }) },
@@ -238,6 +247,8 @@ function toDraft(state: GameState, command: Command): EventDraft | null {
       const id = ids[command.pick % Math.max(ids.length, 1)];
       return id === undefined ? null : revert(id);
     }
+    case 'pass':
+      return passTurnDraft(state, T, command.extra);
     case 'end':
       return {
         type: 'game/ended',
@@ -431,6 +442,24 @@ describe('reducer invariants', () => {
     );
   });
 
+  it('the active seat and turn number follow the passes in effect', () => {
+    fc.assert(
+      fc.property(gameArb, ({ seats, startingLife, partners, commands }) => {
+        const { state, events } = run(seats, startingLife, commands, partners);
+        const active = activeIds(events);
+        const passes = events.filter(
+          (e): e is GameEventOf<'turn/passed'> => e.type === 'turn/passed' && active.has(e.id),
+        );
+        expect(state.turn).toBe(1 + passes.length);
+        expect(state.activeSeat).toBe(passes.at(-1)?.payload.to ?? 1);
+        // The passes in effect form a chain: each starts where the previous one ended.
+        passes.forEach((p, i) => expect(p.payload.from).toBe(passes[i - 1]?.payload.to ?? 1));
+        expect(state.turnStartedAt).toBe(passes.at(-1)?.at ?? state.startedAt);
+      }),
+      params,
+    );
+  });
+
   it('applying any event and then reverting it gives the original state', () => {
     fc.assert(
       fc.property(gameArb, commandArb, ({ seats, startingLife, partners, commands }, extra) => {
@@ -489,6 +518,7 @@ describe('reducer invariants', () => {
         'player/revived',
         'table/action',
         'token/moved',
+        'turn/passed',
         'event/reverted',
       ].sort(),
     );

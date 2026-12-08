@@ -293,5 +293,9 @@
   "history.drain": "{name} drained {count} from each opponent and gained {gained}",
   "history.lifelink": "{name} dealt {count} lifelink damage to {targets} and gained {gained}",
   "history.group": "{name} dealt {count} damage to {targets}",
-  "history.lives": "{text} ({lives})"
+  "history.lives": "{text} ({lives})",
+  "history.turnPassed": "{name} passed the turn to {next} (turn {turn})",
+  "history.extraTurn": "{name} takes an extra turn (turn {turn})",
+  "history.turnPrefix": "Turn {turn}",
+  "history.byHost": "changed by host"
 }

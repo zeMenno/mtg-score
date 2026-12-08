@@ -123,7 +123,8 @@ export type EventPayloads = {
     rosterId?: string;
     commanders?: readonly CommanderRef[];
   };
-  'game/started': Record<string, never>;
+  /** `first`: the seat that takes the first turn (seat 1 when absent). */
+  'game/started': { first?: SeatId };
   /** A manual change; rapid taps are batched into one event by the input layer. */
   'life/changed': { seat: SeatId; delta: number; source?: SeatId };
   /**
@@ -142,8 +143,13 @@ export type EventPayloads = {
     amount: number;
   };
   'token/moved': TokenMove;
-  // ---- Typed now, implemented in P3 (the reducer rejects them as `unsupported`). ----
+  /**
+   * The active player `from` ends their turn and `to` (the next seat still in the game, in seat
+   * order) starts the next one. `extra`: an extra turn, so `to` is `from` again. Every pass,
+   * extra or not, starts a new turn number.
+   */
   'turn/passed': { from: SeatId; to: SeatId; extra?: boolean };
+  // ---- Typed now, implemented in P5 (the reducer rejects them as `unsupported`). ----
   'timer/started': { seat: SeatId };
   'timer/paused': { seat: SeatId };
   'player/eliminated': { seat: SeatId; cause: EliminationCause; by?: SeatId };
@@ -175,7 +181,7 @@ export const EVENT_TYPES = [
   'game/ended',
 ] as const satisfies readonly EventType[];
 
-/** Event types the reducer applies. The rest are rejected as `unsupported` until P3. */
+/** Event types the reducer applies. The rest (chess-clock timers) are `unsupported` until P5. */
 export const IMPLEMENTED_EVENT_TYPES = [
   'game/created',
   'seat/configured',
@@ -186,6 +192,7 @@ export const IMPLEMENTED_EVENT_TYPES = [
   'counter/named',
   'table/action',
   'token/moved',
+  'turn/passed',
   'player/eliminated',
   'player/revived',
   'event/reverted',
@@ -204,6 +211,11 @@ export type GameEventOf<T extends EventType> = {
   at: number;
   type: T;
   payload: EventPayloads[T];
+  /**
+   * Rooms: set by the host when it made this change for someone else using its host rights
+   * (shown as "changed by host" in the history). The reducer ignores it.
+   */
+  byHost?: true;
 };
 
 /** Discriminated union of every event. */
@@ -217,6 +229,7 @@ export type RevertibleType =
   | 'counter/named'
   | 'table/action'
   | 'token/moved'
+  | 'turn/passed'
   | 'player/eliminated'
   | 'player/revived'
   | 'game/ended'
@@ -230,6 +243,7 @@ export const REVERTIBLE_TYPES: readonly EventType[] = [
   'counter/named',
   'table/action',
   'token/moved',
+  'turn/passed',
   'player/eliminated',
   'player/revived',
   'game/ended',

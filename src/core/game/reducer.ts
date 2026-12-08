@@ -12,6 +12,7 @@ import {
   getSeat,
   isEntryActive,
   newSeat,
+  nextAliveSeat,
   type GameState,
   type LifeChange,
   type LogEntry,
@@ -171,8 +172,37 @@ function checkRevert(state: GameState, event: GameEventOf<'event/reverted'>): Re
   const base = resolveToggle(state.entries, event.payload.eventId, false);
   const needed = base?.entry.event.type === 'game/ended' && !base.active ? 'ended' : 'playing';
   if (state.phase !== needed) return 'phase';
+  if (base?.entry.event.type === 'turn/passed' && !turnToggleAllowed(state, base)) return 'stale';
   // Undoing an old change may not leave a counter or commander damage below 0.
   return inRange(block(remember(state, event), event.payload.eventId)) ? null : 'range';
+}
+
+/** Active turn passes newer than `seq`. */
+function hasNewerActivePass(state: GameState, seq: number): boolean {
+  return Object.values(state.entries).some(
+    (e) => e.event.type === 'turn/passed' && e.event.seq > seq && isEntryActive(e),
+  );
+}
+
+/**
+ * Turns form a chain, so only the newest pass may be undone, and a pass may only be redone when
+ * it continues from the current active seat with nothing newer in effect.
+ */
+function turnToggleAllowed(state: GameState, base: { entry: LogEntry; active: boolean }): boolean {
+  const event = base.entry.event as GameEventOf<'turn/passed'>;
+  if (hasNewerActivePass(state, event.seq)) return false;
+  return !base.active || event.payload.from === state.activeSeat;
+}
+
+function checkTurnPass(state: GameState, event: GameEventOf<'turn/passed'>): RejectionCode | null {
+  const { from, to, extra } = event.payload;
+  if (extra !== undefined && typeof extra !== 'boolean') return 'payload';
+  if (!hasSeat(state, from) || !hasSeat(state, to)) return 'seat';
+  if (from !== state.activeSeat) return 'stale';
+  const live = checkLiveSeat(state, to);
+  if (live !== null) return live;
+  const expected = extra === true ? from : nextAliveSeat(state, from);
+  return to === expected ? null : 'payload';
 }
 
 function checkCommanderDamage(
@@ -296,9 +326,14 @@ function checkPayload(state: GameState, event: GameEvent): RejectionCode | null 
     }
     case 'seat/configured':
       return checkSeatConfigured(state, event);
-    case 'game/started':
+    case 'game/started': {
       if (state.phase !== 'setup') return 'phase';
+      const { first } = event.payload;
+      if (first !== undefined && !hasSeat(state, first)) return 'seat';
       return state.seats.every((s) => s.configured) ? null : 'seat';
+    }
+    case 'turn/passed':
+      return state.phase === 'playing' ? checkTurnPass(state, event) : 'phase';
     case 'life/changed': {
       if (state.phase !== 'playing') return 'phase';
       const { seat, delta, source } = event.payload;
@@ -419,6 +454,27 @@ function reopenGame(state: GameState): GameState {
   return { ...state, phase: 'playing', endedAt: null, result: null };
 }
 
+/** When the newest pass still in effect started its turn (or the game start). */
+function currentTurnStart(state: GameState): number | null {
+  const newest = Object.values(state.entries)
+    .filter((e) => e.event.type === 'turn/passed' && isEntryActive(e))
+    .sort((a, b) => b.event.seq - a.event.seq)[0];
+  return newest === undefined ? state.startedAt : newest.event.at;
+}
+
+function passTurn(state: GameState, event: GameEventOf<'turn/passed'>, on: boolean): GameState {
+  if (on) {
+    return {
+      ...state,
+      activeSeat: event.payload.to,
+      turn: state.turn + 1,
+      turnStartedAt: event.at,
+    };
+  }
+  const back = { ...state, activeSeat: event.payload.from, turn: state.turn - 1 };
+  return { ...back, turnStartedAt: currentTurnStart(back) };
+}
+
 function withBlockers(state: GameState, id: string, change: number): GameState {
   const entry = state.entries[id] as LogEntry;
   return {
@@ -441,6 +497,8 @@ function toggleEffect(state: GameState, entry: LogEntry, on: boolean): GameState
       return changeCounter(state, event, sign);
     case 'table/action':
       return applyChanges(state, entry.changes as readonly LifeChange[], sign);
+    case 'turn/passed':
+      return passTurn(state, event, on);
     case 'game/ended':
       return on ? endGame(state, event) : reopenGame(state);
     case 'event/reverted':
@@ -504,7 +562,16 @@ function reduceValid(state: GameState, event: ImplementedEvent): GameState {
       }));
     }
     case 'game/started':
-      return { ...state, phase: 'playing', turn: 1, startedAt: event.at };
+      return {
+        ...state,
+        phase: 'playing',
+        turn: 1,
+        startedAt: event.at,
+        activeSeat: event.payload.first ?? (state.seats[0] as SeatState).id,
+        turnStartedAt: event.at,
+      };
+    case 'turn/passed':
+      return passTurn(remember(state, event), event, true);
     case 'life/changed':
       return adjustLife(remember(state, event), event.payload.seat, event.payload.delta);
     case 'cmdr/damage':

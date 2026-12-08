@@ -23,6 +23,7 @@ describe('buildHistory', () => {
         turn: 0,
         active: true,
         revertible: false,
+        byHost: false,
         seatCount: 3,
         startingLife: 30,
       },

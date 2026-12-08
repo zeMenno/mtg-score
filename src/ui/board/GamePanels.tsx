@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SeatId } from '../../core/game/types';
 import { useT } from '../../i18n';
-import { useGame } from '../../store/game';
+import { useBoard } from './gameStore';
 import { Dialog } from '../components/Dialog';
 import { FullscreenToggle } from '../components/FullscreenToggle';
 import { Icon } from '../components/Icon';
@@ -27,7 +27,7 @@ export function GameMenu({
   onEndGame: () => void;
 }) {
   const t = useT();
-  const playing = useGame((s) => s.game.phase === 'playing');
+  const playing = useBoard((s) => s.game.phase === 'playing');
   return (
     <Dialog
       title={t('menu.title')}
@@ -71,8 +71,8 @@ export function GameMenu({
 
 export function EndGameDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const seats = useGame((s) => s.game.seats);
-  const endGame = useGame((s) => s.endGame);
+  const seats = useBoard((s) => s.game.seats);
+  const endGame = useBoard((s) => s.endGame);
   const [winner, setWinner] = useState<SeatId | null>(null);
   const options: { id: SeatId | null; label: string; testId: string }[] = [
     ...seats.map((s) => ({ id: s.id, label: seatName(s, t), testId: `end-winner-${s.id}` })),
@@ -132,9 +132,9 @@ export function EndGameDialog({ onClose }: { onClose: () => void }) {
 /** Shown on the board once the game has ended. */
 export function GameOverPanel({ onHistory }: { onHistory: () => void }) {
   const t = useT();
-  const result = useGame((s) => s.game.result);
-  const seats = useGame((s) => s.game.seats);
-  const undo = useGame((s) => s.undo);
+  const result = useBoard((s) => s.game.result);
+  const seats = useBoard((s) => s.game.seats);
+  const undo = useBoard((s) => s.undo);
   const winner = result?.winner ?? null;
   return (
     <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-4">

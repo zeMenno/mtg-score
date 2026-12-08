@@ -4,7 +4,7 @@
  */
 import { customKey, taxKey } from './counters';
 import type { EventDraftOf } from './log';
-import { getSeat, type GameState } from './state';
+import { getSeat, nextAliveSeat, type GameState } from './state';
 import { opponentsOf } from './tableAction';
 import {
   MAX_SPEED,
@@ -132,4 +132,24 @@ export function tableActionDraft(
   const chosen =
     kind === 'eachOpponent' || kind === 'drain' ? opponentsOf(state, from) : [...targets];
   return { type: 'table/action', actor, payload: { kind, from, targets: chosen, amount } };
+}
+
+/**
+ * Ends the active player's turn: the next seat still in the game starts, or with `extra` the same
+ * player takes another turn. Null when there is no active seat or nobody to pass to.
+ */
+export function passTurnDraft(
+  state: GameState,
+  actor: Actor,
+  extra = false,
+): EventDraftOf<'turn/passed'> | null {
+  const from = state.activeSeat;
+  if (from === null) return null;
+  const to = extra ? from : nextAliveSeat(state, from);
+  if (to === null) return null;
+  return {
+    type: 'turn/passed',
+    actor,
+    payload: extra ? { from, to, extra: true } : { from, to },
+  };
 }

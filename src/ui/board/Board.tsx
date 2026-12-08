@@ -19,7 +19,8 @@ import {
   type SeatPlacement,
 } from '../../core/table/layout';
 import { useT } from '../../i18n';
-import { canUndo, displayedLife, pendingDelta, useGame } from '../../store/game';
+import { canUndo, displayedLife, pendingDelta } from '../../store/game';
+import { useBoard } from './gameStore';
 import { useSettings } from '../../store/settings';
 import { Icon } from '../components/Icon';
 import { buttonClass } from '../components/styles';
@@ -53,23 +54,23 @@ const toolButton =
 /** The shared-tablet board: every seat, the toolbar, and the panels opened from it. */
 export function Board() {
   const t = useT();
-  const game = useGame((s) => s.game);
-  const pending = useGame((s) => s.pending);
-  const arrangement = useGame((s) => s.arrangement);
-  const seq = useGame((s) => s.game.seq);
-  const savedSeq = useGame((s) => s.savedSeq);
-  const saveError = useGame((s) => s.saveError);
-  const writing = useGame((s) => s.writing);
-  const recovered = useGame((s) => s.recovered);
-  const undoable = useGame(canUndo);
-  const adjustLife = useGame((s) => s.adjustLife);
-  const undo = useGame((s) => s.undo);
-  const flush = useGame((s) => s.flush);
-  const setArrangement = useGame((s) => s.setArrangement);
-  const dismissed = useGame((s) => s.dismissed);
-  const apply = useGame((s) => s.apply);
-  const confirm = useGame((s) => s.confirm);
-  const dismiss = useGame((s) => s.dismiss);
+  const game = useBoard((s) => s.game);
+  const pending = useBoard((s) => s.pending);
+  const arrangement = useBoard((s) => s.arrangement);
+  const seq = useBoard((s) => s.game.seq);
+  const savedSeq = useBoard((s) => s.savedSeq);
+  const saveError = useBoard((s) => s.saveError);
+  const writing = useBoard((s) => s.writing);
+  const recovered = useBoard((s) => s.recovered);
+  const undoable = useBoard(canUndo);
+  const adjustLife = useBoard((s) => s.adjustLife);
+  const undo = useBoard((s) => s.undo);
+  const flush = useBoard((s) => s.flush);
+  const setArrangement = useBoard((s) => s.setArrangement);
+  const dismissed = useBoard((s) => s.dismissed);
+  const apply = useBoard((s) => s.apply);
+  const confirm = useBoard((s) => s.confirm);
+  const dismiss = useBoard((s) => s.dismiss);
   const autoConfirm = useSettings((s) => s.autoConfirm);
 
   const playing = game.phase === 'playing';

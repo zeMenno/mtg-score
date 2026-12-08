@@ -293,5 +293,9 @@
   "history.drain": "{name} zoog {count} leeg bij elke tegenstander en kreeg {gained}",
   "history.lifelink": "{name} deed {count} lifelink-schade bij {targets} en kreeg {gained}",
   "history.group": "{name} deed {count} schade bij {targets}",
-  "history.lives": "{text} ({lives})"
+  "history.lives": "{text} ({lives})",
+  "history.turnPassed": "{name} gaf de beurt aan {next} (beurt {turn})",
+  "history.extraTurn": "{name} neemt een extra beurt (beurt {turn})",
+  "history.turnPrefix": "Beurt {turn}",
+  "history.byHost": "gewijzigd door host"
 }
