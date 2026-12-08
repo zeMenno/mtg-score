@@ -137,7 +137,8 @@ describe('room store', () => {
       startingLife: 20,
       locked: true,
       mode: 'trusted',
-      first: 1,
+      // pickFirst (random 0.25) picks s1; it follows s1 when s2 moves in front of it.
+      first: 2,
       gameId: null,
     });
     anna.room.getState().request({ op: 'claim', seat: 's1' });

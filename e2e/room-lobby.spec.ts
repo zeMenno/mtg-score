@@ -111,11 +111,13 @@ test('seat claims: one device per seat, conflicts refused, leaving frees it', as
   const room = await createRoom(host);
   await joinRoom(anna, room);
   await joinRoom(bas, room);
-  // Both tap seat 3 at the same moment: exactly one gets it.
-  await Promise.all([
-    anna.page.getByTestId('lobby-seat-3-claim').click(),
-    bas.page.getByTestId('lobby-seat-3-claim').click(),
-  ]);
+  // Both tap seat 3 at the same moment: exactly one gets it. Grab both buttons first and click
+  // them directly, so a loser whose button already vanished (the winner's claim arrived first)
+  // doesn't wait for it forever.
+  const buttons = await Promise.all(
+    [anna, bas].map((d) => d.page.getByTestId('lobby-seat-3-claim').elementHandle()),
+  );
+  await Promise.all(buttons.map((b) => b.evaluate((el: HTMLElement) => el.click())));
   const seat3 = host.page.getByTestId('lobby-seat-3');
   await expect(seat3).toHaveAttribute('data-claimed', 'true');
   const winner = await seat3.getAttribute('data-device');
@@ -171,6 +173,11 @@ test('the host orders seats (buttons and drag), picks the first player and setti
   // First player: chosen fairly at random, or set by hand.
   await host.page.getByTestId('lobby-pick-first').click();
   await expect(host.page.locator('[data-testid^="lobby-seat-"][data-first="true"]')).toHaveCount(1);
+  // The random pick may already be seat 2 (its button is then disabled): move it away first.
+  if ((await host.page.getByTestId('lobby-seat-2').getAttribute('data-first')) === 'true') {
+    await host.page.getByTestId('lobby-seat-1-first').click();
+    await expect(host.page.getByTestId('lobby-seat-1')).toHaveAttribute('data-first', 'true');
+  }
   await host.page.getByTestId('lobby-seat-2-first').click();
   await expect(anna.page.getByTestId('lobby-seat-2')).toHaveAttribute('data-first', 'true');
   await expect(anna.page.getByTestId('lobby-seat-2-first-badge')).toBeVisible();
